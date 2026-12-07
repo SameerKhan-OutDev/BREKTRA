@@ -3,10 +3,13 @@ import type { State } from "../shared/types.ts";
 import { normalizeCampaign } from "../shared/campaign.ts";
 import { outreachShape } from "./outreach-schema.ts";
 import { companyShape, ownership, validateCompanyOwnership } from "./company-schema.ts";
+import { agentRun } from "../shared/agent.ts";
+import { discoveryEntry, discoveryList } from "../shared/discovery.ts";
 
 export const recordVersion = 2;
 const key = z.string().min(1);
 const text = z.string();
+export const leadTags = z.array(z.string().trim().min(1).max(40).regex(/^[^,\r\n\p{Cc}]+$/u)).max(12);
 const at = z.iso.datetime();
 const timezone = text.refine((value) => {
   try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; }
@@ -21,20 +24,32 @@ const source = z.object({ ...ownership, id: key, name: key, spreadsheetId: text,
 const lead = z.object({ ...ownership, id: key, sourceId: key, accountId: key, name: key, title: text,
   company: text, profileUrl: z.union([z.literal(""), z.url().refine((value) => /^https?:\/\/(www\.)?linkedin\.com\/in\/[^/?#]+\/?$/i.test(value))]),
   relationship: z.enum(["not_connected", "pending", "connected", "unknown"]),
-  optedOut: z.boolean(), notes: text, email: z.union([z.literal(""), z.email()]).optional(),
+  optedOut: z.boolean(), notes: text, tags: leadTags.optional(), email: z.union([z.literal(""), z.email()]).optional(),
   website: z.union([z.literal(""), z.url()]).optional(), repliedAt: at.optional(),
   outreachApproval: z.enum(["pending", "approved", "rejected"]).optional(),
-  outreachReviewedAt: at.optional(), outreachReviewedBy: key.optional() }).passthrough().refine((l) => !!l.profileUrl || !!l.email, "A lead needs a LinkedIn profile or supplied email");
+  outreachReviewedAt: at.optional(), outreachReviewedBy: key.optional(),
+  csvIntake: z.object({ batchId: z.string().regex(/^[a-f0-9]{64}$/), row: z.number().int().positive(), observedAt: at }).optional(),
+}).passthrough().refine((l) => !!l.profileUrl || !!l.email, "A lead needs a LinkedIn profile or supplied email");
 const campaign = z.object({ ...ownership, id: key, name: key, description: text,
-  mode: z.enum(["requests", "pitching", "balanced"]), sourceId: key, accountId: key,
+  browserOnly: z.literal(true).optional(), icpProfileId: key.optional(),
+  mode: z.enum(["requests", "pitching", "balanced"]), sourceId: text, accountId: key,
   status: z.enum(["draft", "running", "paused"]), dailyLimit: z.number().int().min(1).max(100),
   icp: text, company: text, selling: text, pitchStyle: z.enum(["conversational", "direct", "indirect"]),
   contextPrompt: text, pitchStrategy: text, pitchSamples: text,
   scheduleMode: z.enum(["scheduled", "continuous"]), startsAt: z.union([z.literal(""), at]),
   startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24),
   timezone, createdAt: at }).passthrough().refine((c) => c.scheduleMode === "continuous"
-    ? !!c.startsAt : c.endHour > c.startHour, "Invalid campaign schedule");
+    ? !!c.startsAt : c.endHour > c.startHour, "Invalid campaign schedule")
+  .refine(c => c.browserOnly ? c.mode === "requests" && c.status !== "running" : !!c.sourceId, "Invalid campaign source or browser invitation profile");
+export const icpProfileFields = z.object({
+  name: z.string().trim().min(2).max(100),
+  icp: z.string().trim().min(5).max(2000),
+  company: z.string().trim().max(2000).default(""),
+  selling: z.string().trim().max(2000).default(""),
+});
+const icpProfile = icpProfileFields.extend({ ...ownership, id: key }).strict();
 const job = z.object({ ...ownership, id: key, campaignId: key, leadId: key, accountId: key,
+  sourceId: key.optional(),
   kind: z.enum(["request", "draft", "pitch"]),
   status: z.enum(["queued", "running", "simulated", "completed", "failed", "cancelled", "uncertain"]),
   createdAt: at, updatedAt: at, intentAt: at.optional(), detail: text }).passthrough();
@@ -53,9 +68,10 @@ const example = z.object({ ...ownership, id: key, jobId: key, draftId: key.optio
 const feedback = z.object({ ...ownership, id: key, exampleId: key, draftId: key, at, text,
   decision: z.enum(["pending", "approved", "rejected"]), reason: text }).passthrough();
 const stateSchema = z.object({ ...companyShape, accounts: z.array(account), sources: z.array(source),
-  leads: z.array(lead), campaigns: z.array(campaign), jobs: z.array(job), drafts: z.array(draft),
+  leads: z.array(lead), campaigns: z.array(campaign), icpProfiles: z.array(icpProfile).default([]), jobs: z.array(job), drafts: z.array(draft),
+  discoveryLists: z.array(discoveryList).default([]), discoveryEntries: z.array(discoveryEntry).default([]),
   activity: z.array(activity), settings: z.array(settings).length(1),
-  trainingExamples: z.array(example), trainingFeedback: z.array(feedback), ...outreachShape });
+  trainingExamples: z.array(example), trainingFeedback: z.array(feedback), agentRuns: z.array(agentRun).default([]), ...outreachShape });
 
 export function validateState(input: unknown): State {
   const result = stateSchema.safeParse(input);
@@ -80,12 +96,16 @@ export function validateState(input: unknown): State {
   const leadIdentities = s.leads.map((l) => `${l.accountId}:${l.profileUrl ? new URL(l.profileUrl).pathname.toLowerCase().replace(/\/$/, "") : `email:${l.email?.toLowerCase()}`}`);
   if (new Set(leadIdentities).size !== leadIdentities.length) fail("duplicate profiles for the same account");
   for (const c of s.campaigns) {
-    if (!s.accounts.some((a) => a.id === c.accountId) || !s.sources.some((v) => v.id === c.sourceId)) fail(`campaign ${c.id} has a missing account/source`);
+    if (!s.accounts.some((a) => a.id === c.accountId) || (c.sourceId && !s.sources.some((v) => v.id === c.sourceId))) fail(`campaign ${c.id} has a missing account/source`);
+    if (c.icpProfileId && !s.icpProfiles.some(p => p.id === c.icpProfileId)) fail(`campaign ${c.id} has a missing ideal customer profile`);
   }
+  for (const e of s.discoveryEntries)
+    if (!s.discoveryLists.some(list => list.id === e.listId)) fail(`discovery entry ${e.id} has a missing list`);
   for (const row of [...s.jobs, ...s.drafts]) {
     const c = s.campaigns.find((c) => c.id === row.campaignId);
     const l = s.leads.find((l) => l.id === row.leadId);
-    if (!c || !l || c.accountId !== l.accountId || c.sourceId !== l.sourceId || ("accountId" in row && row.accountId !== c.accountId)) fail(`job/draft ${row.id} has inconsistent references`);
+    const sourceId = c?.browserOnly && "kind" in row && row.kind === "request" ? row.sourceId ?? c.sourceId : c?.sourceId;
+    if (!c || !l || c.accountId !== l.accountId || sourceId !== l.sourceId || ("accountId" in row && row.accountId !== c.accountId)) fail(`job/draft ${row.id} has inconsistent references`);
   }
   const active = s.jobs.filter((j) => !["failed", "cancelled"].includes(j.status));
   const identities = active.map((j) => `${j.accountId}:${j.leadId}:${j.kind}`);

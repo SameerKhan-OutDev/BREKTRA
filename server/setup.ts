@@ -8,16 +8,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Secrets } from "./private-store.ts";
 import type { Store } from "./store.ts";
 import type { TeamAuth } from "./team.ts";
-import { Sheets, type ServiceAccountCredentials } from "./sheets.ts";
+import { Sheets } from "./sheets.ts";
 import { aiHealth, ollamaOrigin } from "./ai.ts";
 import { installedOllama } from "./ollama-installation.ts";
 import { companyFingerprint } from "./company.ts";
 import { downloadableModels, type ModelDownload, type SetupStatus } from "../shared/setup.ts";
 
-const credentialsSchema = z.object({ type: z.literal("service_account"), client_email: z.email().max(320), private_key: z.string().min(100).max(16000) });
+const credentialsShape = { type: z.literal("service_account"), client_email: z.email().max(320), private_key: z.string().min(100).max(16000) };
+const credentialsSchema = z.object(credentialsShape);
 const modelName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]*(?::[a-zA-Z0-9][a-zA-Z0-9._-]*)?$/).max(100);
-const configurationSchema = z.object({ version: z.literal(1), model: modelName.optional(),
-  sheets: z.object({ spreadsheetId: z.string().regex(/^[a-zA-Z0-9_-]{8,200}$/), credentials: credentialsSchema }).strict().optional() }).strict();
+const configurationSchema = z.looseObject({ version: z.literal(1), model: modelName.optional(),
+  sheets: z.looseObject({ spreadsheetId: z.string().regex(/^[a-zA-Z0-9_-]{8,200}$/), credentials: z.looseObject(credentialsShape) }).optional() });
 export type LocalConfiguration = z.infer<typeof configurationSchema>;
 
 export function spreadsheetId(value: string) {
@@ -29,7 +30,7 @@ export function spreadsheetId(value: string) {
   } catch {}
   throw new Error("Paste a Google Sheets spreadsheet URL or its spreadsheet ID.");
 }
-export function parseServiceAccount(value: string): ServiceAccountCredentials {
+export function parseServiceAccount(value: string) {
   try {
     const result = credentialsSchema.parse(JSON.parse(value));
     const key = createPrivateKey(result.private_key);

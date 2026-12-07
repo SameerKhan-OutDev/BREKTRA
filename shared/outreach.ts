@@ -9,6 +9,9 @@ export interface Member {
   id: string; name: string; email: string; username?: string; role: TeamRole;
   status: "active" | "invited" | "disabled"; createdAt: string; pendingApproval?: boolean; deletedAt?: string;
 }
+export const canIssueRecovery = (actor: { id: string; role: TeamRole }, member: Member) =>
+  permits(actor.role, "manage") && actor.id !== member.id && member.status === "active" &&
+  !member.pendingApproval && !member.deletedAt && member.role !== "owner" && (member.role !== "admin" || actor.role === "owner");
 export interface Invitation extends CompanyOwned {
   id: string; memberId: string; expiresAt: string; acceptedAt?: string;
 }
@@ -66,7 +69,7 @@ export interface Enrichment extends CompanyOwned {
   status: "pending" | "accepted" | "rejected";
 }
 export interface AuthStatus {
-  required: boolean; authenticated: boolean; hosted: boolean; setupRequired?: boolean; canSetup?: boolean; demo?: boolean;
+  required: boolean; authenticated: boolean; hosted: boolean; setupRequired?: boolean; canSetup?: boolean; demo?: boolean; workspaceUnavailable?: boolean;
   user: { id: string; name: string; email: string; username?: string; role: TeamRole } | null;
 }
 

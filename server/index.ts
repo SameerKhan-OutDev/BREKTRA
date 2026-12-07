@@ -1,25 +1,29 @@
 import { APP_VERSION } from "../shared/version.ts";
+import { defaultContextPrompt, defaultPitchSamples, defaultPitchStrategy } from "../shared/campaign.ts";
 import { lanPeer, lanUrls, loopbackPeer } from "./network.ts";
+import { localFeatureSettings, publicSearchConfigured } from "./agent-settings.ts";
+import { searxngSetup } from "./searxng-setup.ts";
 import "dotenv/config";
 import express from "express";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { acquireLock } from "./lock.ts";
 import { z } from "zod";
 import { aiHealth } from "./ai.ts";
+import { agentApi } from "./agent.ts";
+import { prospectSearchApi } from "./prospect-search.ts";
+import { discoveryApi } from "./discovery.ts";
 import {
   canDispatch,
   emptyState,
   id,
-  leadId,
-  emailLeadId,
   log,
   now,
-  profileUrl,
   queueCampaign,
 } from "./domain.ts";
 import { Sheets } from "./sheets.ts";
+import { importSheetRows } from "./sheet-import.ts";
 import { Store } from "./store.ts";
 import { demoState } from "./seed.ts";
 import { Runner } from "./runner.ts";
@@ -28,13 +32,17 @@ import { Gmail } from "./gmail.ts";
 import { LinkedInAuth } from "./linkedin-auth.ts";
 import { linkedInApi, linkedInCallback, checkLinkedInAccount } from "./linkedin-api.ts";
 import { usernameSchema } from "./outreach-schema.ts";
+import { icpProfileFields, leadTags } from "./schema.ts";
+import { browserAutomation } from "./browser-automation.ts";
 import { TeamAuth } from "./team.ts";
+import { passwordRecoveryApi } from "./password-recovery.ts";
 import { OutreachEngine, stopLead } from "./outreach.ts";
 import { outreachApi, gmailCallback } from "./outreach-api.ts";
 import { requestContext } from "./context.ts";
 import { previewCompanyMigration, prepareCompanyMigration } from "./company.ts";
 import { SetupConfiguration, setupApi } from "./setup.ts";
-import type { Health, Relationship } from "../shared/types.ts";
+import { setupProgressApi } from "./setup-progress.ts";
+import type { Health } from "../shared/types.ts";
 const hosted = process.env.BREKTRA_HOSTED === "1";
 const lan = !hosted && process.env.BREKTRA_LAN === "1";
 const secrets = new PrivateStore(resolve(".runtime"));
@@ -70,6 +78,18 @@ if (
 const releaseWorkspaceLock = await acquireLock(`workspace:${realpathSync.native(resolve(".")).toLowerCase()}`);
 let releaseControlLock = sheets ? await acquireLock(`sheets:${sheets.controlId}`) : undefined;
 const store = new Store(sheets ? emptyState() : demoState(), sheets);
+const auth = new TeamAuth(store, secrets, hosted, hosted || lan || process.env.BREKTRA_AUTH !== "0");
+if (process.argv.includes("--check-storage")) {
+  try {
+    if (existsSync(resolve(".runtime/private.enc"))) await auth.readLocalIdentities();
+    if (sheets) await sheets.inspect();
+    console.log("BREKTRA workspace storage passed the read-only compatibility check.");
+  } finally {
+    await releaseControlLock?.();
+    await releaseWorkspaceLock();
+  }
+  process.exit(0);
+}
 if (sheets) {
   try {
     await store.recover();
@@ -81,11 +101,13 @@ if (sheets) {
 }
 const app = express();
 app.disable("x-powered-by");
-const auth = new TeamAuth(store, secrets, hosted, hosted || lan || process.env.BREKTRA_AUTH !== "0");
 await auth.bootstrap(process.env.BREKTRA_OWNER_EMAIL || "", process.env.BREKTRA_OWNER_PASSWORD || "", process.env.BREKTRA_OWNER_NAME || "Workspace owner", process.env.BREKTRA_RESET_OWNER_PASSWORD === "1");
 const gmail = new Gmail(secrets, publicOrigin.origin);
 const linkedin = new LinkedInAuth(secrets, publicOrigin.origin);
+const browser = browserAutomation(store, auth, secrets);
 const outreach = new OutreachEngine(store, gmail);
+const agent = agentApi(store, auth, new Gmail(secrets, publicOrigin.origin, fetch, true));
+const agentTimer = process.env.BREKTRA_AGENT === "1" ? setInterval(() => void agent.tick(), 1250) : undefined;
 const allowedHosts = new Set([
   `127.0.0.1:${port}`,
   `localhost:${port}`,
@@ -186,6 +208,7 @@ app.get("/api/health", (_req, res) =>
   res.json({ app: "BREKTRA", version: APP_VERSION, workspaceId, pid: process.pid }),
 );
 app.get("/api/auth/status", (req, res) => res.json(auth.status(req)));
+app.use("/api", passwordRecoveryApi(store, auth, secrets, gmail));
 app.post("/api/auth/register", async (req, res) => {
   ready(); auth.limitRegistration(req.socket.remoteAddress || "local");
   const input = z.object({ name: z.string().trim().min(2).max(100), email: z.email(), username: usernameSchema.optional(), password: z.string().min(12).max(200) }).strict().parse(req.body);
@@ -204,6 +227,7 @@ app.post("/api/auth/accept", async (req, res) => {
   ready(); await auth.accept(input.token, input.password, input.username); res.json({ ok: true });
 });
 app.get("/api/gmail/callback", async (req, res) => { ready(); await gmailCallback(store, gmail, req, res); });
+app.get("/api/agent/gmail/callback", (req, res) => agent.callback(req, res));
 app.get("/api/linkedin/callback", async (req, res) => { await linkedInCallback(store, linkedin, auth, req, res); });
 app.use("/api", (req, _res, next) => {
   try {
@@ -224,6 +248,11 @@ app.use("/api", (req, _res, next) => {
 });
 app.use("/api", outreachApi(store, gmail, secrets, outreach, auth, () => ({lan, urls: lan ? lanUrls(port) : []})));
 app.use("/api", linkedInApi(store, linkedin, auth));
+app.use("/api", browser.router);
+app.use("/api", prospectSearchApi(auth));
+app.use("/api", discoveryApi(store, auth));
+app.use("/api", setupProgressApi(auth, secrets));
+app.use("/api/agent", agent.router);
 app.get("/api/network", (_req, res) => res.json({ lan, hosted, urls: lan ? lanUrls(port) : [], authenticated: auth.required }));
 app.use("/api/setup", (req, res, next) => {
   if (!hosted && !loopbackPeer(req.socket.remoteAddress)) {
@@ -232,6 +261,21 @@ app.use("/api/setup", (req, res, next) => {
   }
   next();
 });
+const localFeatures = localFeatureSettings(resolve(".env"));
+for (const [name, setting] of [["agent", localFeatures.agent], ["public-search", localFeatures.publicSearch]] as const) {
+  const route = `/api/setup/${name}`;
+  app.use(route, (req, _res, next) => {
+    auth.require(req, "manage");
+    if (hosted) throw Object.assign(new Error("The hosted server uses operator-managed configuration."), { status: 403 });
+    next();
+  });
+  app.get(route, async (_req, res) => res.json(await setting.status()));
+  app.put(route, async (req, res) => {
+    const { enabled } = z.object({ enabled: z.boolean() }).strict().parse(req.body);
+    res.json(await setting.save(enabled));
+  });
+}
+app.use("/api/setup/public-search", searxngSetup(auth, localFeatures.searxngEditable, localFeatures.connectSearxng));
 app.use("/api", setupApi({ configuration: setupConfiguration, store, auth, local: useSavedSetup && !hosted, refreshAI,
   connect: async (adapter, source, target, connection) => {
     if (store.sheets || !connection) throw new Error("A Sheets workspace is already configured.");
@@ -250,8 +294,11 @@ app.get("/api/workspace", (req, res) => {
     invitations: [],
     trainingExamples: manage ? store.state.trainingExamples : [],
     trainingFeedback: manage ? store.state.trainingFeedback : [],
+    agentRuns: [],
+    discoveryLists: [],
+    discoveryEntries: [],
   };
-  res.json({ state, health: health(), auth: auth.status(req) });
+  res.json({ state, health: { ...health(), agent: agent.capability(req), publicSearch: publicSearchConfigured() }, auth: auth.status(req) });
 });
 app.get("/api/jobs", (_req, res) =>
   res.json(
@@ -306,16 +353,18 @@ const campaignSchema = z
     name: z.string().trim().min(3).max(100),
     description: z.string().max(400).default(""),
     mode: z.enum(["requests", "pitching", "balanced"]),
-    sourceId: z.string().min(1),
+    sourceId: z.string().default(""),
     accountId: z.string().min(1),
     dailyLimit: z.number().int().min(1).max(100),
-    icp: z.string().trim().min(5).max(2000),
-    company: z.string().trim().min(1).max(2000),
-    selling: z.string().trim().min(5).max(2000),
-    pitchStyle: z.enum(["conversational", "direct", "indirect"]),
-    contextPrompt: z.string().trim().min(5).max(8000),
-    pitchStrategy: z.string().trim().min(5).max(4000),
-    pitchSamples: z.string().trim().min(5).max(8000),
+    browserOnly: z.literal(true).optional(),
+    icpProfileId: z.string().min(1).optional(),
+    icp: z.string().trim().max(2000).default(""),
+    company: z.string().trim().max(2000).default(""),
+    selling: z.string().trim().max(2000).default(""),
+    pitchStyle: z.enum(["conversational", "direct", "indirect"]).default("conversational"),
+    contextPrompt: z.string().trim().max(8000).default(defaultContextPrompt),
+    pitchStrategy: z.string().trim().max(4000).default(defaultPitchStrategy),
+    pitchSamples: z.string().trim().max(8000).default(defaultPitchSamples),
     scheduleMode: z.enum(["scheduled", "continuous"]).default("scheduled"),
     startsAt: z.union([z.literal(""), z.iso.datetime()]).default(""),
     startHour: z.number().int().min(0).max(23),
@@ -329,16 +378,50 @@ const campaignSchema = z
       }
     }, "Use a valid IANA timezone."),
   })
+  .refine(c => !c.browserOnly || c.mode === "requests", "Browser invitation profiles only support requests.")
+  .refine(c => !!c.sourceId || !!c.browserOnly, "Choose a lead source.")
+  .refine(c => c.mode === "requests" || (c.icp.length >= 5 && !!c.company && c.selling.length >= 5 &&
+    c.contextPrompt.length >= 5 && c.pitchStrategy.length >= 5 && c.pitchSamples.length >= 5),
+    "Complete the audience, company, offer, and pitch fields for campaigns that prepare pitches.")
   .refine((c) => c.scheduleMode !== "scheduled" || c.endHour > c.startHour, "End hour must be after start hour.")
   .refine((c) => c.scheduleMode !== "continuous" || !!c.startsAt, "Choose a start date and time for continuous running.");
+
+app.post("/api/icp-profiles", async (req, res) => {
+  auth.require(req, "operate");
+  ready();
+  const input = icpProfileFields.strict().parse(req.body);
+  const profile = await store.change(state => {
+    const profile = { ...input, id: id() };
+    state.icpProfiles.push(profile);
+    return profile;
+  });
+  res.status(201).json(profile);
+});
+app.put("/api/icp-profiles/:id", async (req, res) => {
+  auth.require(req, "operate");
+  ready();
+  const input = icpProfileFields.strict().parse(req.body);
+  await store.change(state => Object.assign(existing(state.icpProfiles, req.params.id), input));
+  res.json({ ok: true });
+});
+
+function requireBrowserProfileHost(req: express.Request) {
+  if (auth.hosted || !auth.required || !loopbackPeer(req.socket.remoteAddress))
+    throw Object.assign(new Error("Manage browser profiles from an authenticated session on the host PC."), { status: 403 });
+}
+
 app.post("/api/campaigns", async (req, res) => {
   ready();
   const input = campaignSchema.parse(req.body);
+  if (input.browserOnly) requireBrowserProfileHost(req);
   const campaign = await store.change((state) => {
-    existing(state.sources, input.sourceId);
-    existing(state.accounts, input.accountId);
+    if (input.sourceId) existing(state.sources, input.sourceId);
+    const account = existing(state.accounts, input.accountId);
+    if (input.icpProfileId) existing(state.icpProfiles, input.icpProfileId);
+    if (input.browserOnly && account.linkedin?.ownerId !== auth.require(req).id)
+      throw new Error("Choose your own LinkedIn account for the browser profile.");
     if (
-      !state.leads.some(
+      !input.browserOnly && !state.leads.some(
         (l) => l.sourceId === input.sourceId && l.accountId === input.accountId,
       )
     )
@@ -354,7 +437,7 @@ app.post("/api/campaigns", async (req, res) => {
     state.campaigns.push(campaign);
     log(
       state,
-      "Campaign created",
+      campaign.browserOnly ? "Browser invitation profile created" : "Campaign created",
       campaign.name,
       "campaign",
       false,
@@ -369,17 +452,30 @@ app.put("/api/campaigns/:id", async (req, res) => {
   const input = campaignSchema.parse(req.body);
   await store.change((state) => {
     const campaign = existing(state.campaigns, req.params.id);
+    if (campaign.browserOnly) {
+      requireBrowserProfileHost(req);
+      if (existing(state.accounts, campaign.accountId).linkedin?.ownerId !== auth.require(req).id)
+        throw new Error("Choose your own LinkedIn account for the browser profile.");
+    }
+    if (campaign.browserOnly !== input.browserOnly) throw new Error("The campaign type cannot be changed.");
+    if (input.icpProfileId) existing(state.icpProfiles, input.icpProfileId);
     if (campaign.status === "running")
       throw new Error("Pause the campaign before editing it.");
     if (
       campaign.accountId !== input.accountId ||
-      campaign.sourceId !== input.sourceId
+      (!campaign.browserOnly && campaign.sourceId !== input.sourceId)
     )
       throw new Error("Create a new campaign to change its source or account.");
+    if (campaign.browserOnly && campaign.sourceId !== input.sourceId) {
+      if (input.sourceId) existing(state.sources, input.sourceId);
+      for (const job of state.jobs.filter(job => job.campaignId === campaign.id && job.kind === "request"))
+        job.sourceId ??= campaign.sourceId;
+    }
     Object.assign(campaign, input);
+    if (!input.icpProfileId) delete campaign.icpProfileId;
     log(
       state,
-      "Campaign updated",
+      campaign.browserOnly ? "Browser invitation profile updated" : "Campaign updated",
       campaign.name,
       "campaign",
       false,
@@ -395,6 +491,7 @@ app.post("/api/campaigns/:id/status", async (req, res) => {
     .parse(req.body);
   await store.change((state) => {
     const campaign = existing(state.campaigns, req.params.id);
+    if (campaign.browserOnly) throw new Error("Start invitation runs from LinkedIn Browser Automation.");
     const count = status === "running" ? queueCampaign(state, campaign) : 0;
     campaign.status = status;
     log(
@@ -445,6 +542,17 @@ app.patch("/api/leads/:id", async (req, res) => {
       undefined,
       lead.id,
     );
+  });
+  res.json({ ok: true });
+});
+app.patch("/api/leads/:id/tags", async (req, res) => {
+  ready();
+  const { tags } = z.object({ tags: leadTags }).strict().parse(req.body);
+  await store.change((state) => {
+    const lead = existing(state.leads, req.params.id);
+    const byName = new Map(tags.map(tag => [tag.toLowerCase(), tag]));
+    lead.tags = [...byName.values()];
+    log(state, "Lead tags updated", lead.name, "lead", false, undefined, lead.id);
   });
   res.json({ ok: true });
 });
@@ -641,96 +749,7 @@ app.post("/api/sheets/import", async (req, res) => {
     })
     .parse(req.body);
   const rows = await store.sheets.rows(input.spreadsheetId, input.tab);
-  const headers = rows[0] ?? [];
-  if (new Set(headers).size !== headers.length)
-    throw new Error(
-      "Source headers must be unique. Rename duplicate columns first.",
-    );
-  for (const field of ["name"])
-    if (!headers.includes(input.mapping[field]))
-      throw new Error(`Map the ${field} column before importing.`);
-  if (!headers.includes(input.mapping.profileUrl) && !headers.includes(input.mapping.email)) throw new Error("Map a LinkedIn URL or email column before importing.");
-  const value = (row: string[], field: string) =>
-    String(row[headers.indexOf(input.mapping[field])] ?? "").trim();
-  const result = await store.change((state) => {
-    existing(state.accounts, input.accountId);
-    let source = state.sources.find(
-      (s) => s.spreadsheetId === input.spreadsheetId && s.tab === input.tab,
-    );
-    if (!source) {
-      source = {
-        id: id(),
-        name: input.name,
-        spreadsheetId: input.spreadsheetId,
-        tab: input.tab,
-        mapping: input.mapping,
-        importedAt: now(),
-        count: 0,
-      };
-      state.sources.push(source);
-    }
-    let imported = 0;
-    let skipped = 0;
-    let invalid = 0;
-    for (const row of rows.slice(1)) {
-      if (!row.some(Boolean)) continue;
-      let url = "";
-      const suppliedEmail = z.email().safeParse(value(row, "email"));
-      if (value(row, "profileUrl")) {
-        try { url = profileUrl(value(row, "profileUrl")); }
-        catch { invalid++; continue; }
-      }
-      if (!url && !suppliedEmail.success) { invalid++; continue; }
-      if (!value(row, "name")) {
-        invalid++;
-        continue;
-      }
-      const email = suppliedEmail.success ? suppliedEmail.data.toLowerCase() : "";
-      const key = url ? leadId(input.accountId, url) : emailLeadId(input.accountId, email);
-      if (state.leads.some((l) => l.id === key || (email && l.accountId === input.accountId && l.email?.toLowerCase() === email))) {
-        skipped++;
-        continue;
-      }
-      const relationship = value(row, "relationship")
-        .toLowerCase()
-        .replaceAll(" ", "_");
-      state.leads.push({
-        id: key,
-        sourceId: source.id,
-        accountId: input.accountId,
-        name: value(row, "name"),
-        profileUrl: url,
-        title: value(row, "title"),
-        company: value(row, "company"),
-        notes: value(row, "notes"),
-        email,
-        website: z.url().safeParse(value(row, "website")).success ? value(row, "website") : "",
-        outreachApproval: "pending",
-        relationship: (url && [
-          "not_connected",
-          "pending",
-          "connected",
-          "unknown",
-        ].includes(relationship)
-          ? relationship
-          : "unknown") as Relationship,
-        optedOut: ["true", "yes", "1"].includes(
-          value(row, "optedOut").toLowerCase(),
-        ),
-      });
-      imported++;
-    }
-    source.count = state.leads.filter((l) => l.sourceId === source!.id).length;
-    source.importedAt = now();
-    source.mapping = input.mapping;
-    log(
-      state,
-      "Leads imported from Sheets",
-      `${imported} imported · ${skipped} duplicates · ${invalid} invalid rows`,
-      "sheet",
-    );
-    return { imported, skipped, invalid };
-  });
+  const result = await store.change((state) => importSheetRows(state, input, rows));
   res.json(result);
 });
 app.use("/api", (_req, res) =>
@@ -754,7 +773,7 @@ app.use(
       return;
     }
     res
-      .status(typeof error === "object" && error && "status" in error && [401, 403, 429].includes(Number(error.status)) ? Number(error.status) : 400)
+      .status(typeof error === "object" && error && "status" in error && [401, 403, 429, 503].includes(Number(error.status)) ? Number(error.status) : 400)
       .json({
         error:
           error instanceof Error
@@ -776,7 +795,7 @@ if (process.argv.includes("--production")) {
 }
 const server = app.listen(port, hosted ? (process.env.BREKTRA_BIND_HOST || "127.0.0.1") : lan ? "0.0.0.0" : "127.0.0.1", () =>
   console.log(
-    `\n  BREKTRA ${APP_VERSION} · http://127.0.0.1:${port}\n  Storage: ${mode} · LinkedIn sending disabled\n${lan ? `  LAN: ${lanUrls(port).join(" · ")}\n` : ""}`,
+    `\n  BREKTRA ${APP_VERSION} · http://127.0.0.1:${port}\n  Storage: ${mode} · LinkedIn API sending disabled\n${lan ? `  LAN: ${lanUrls(port).join(" · ")}\n` : ""}`,
   ),
 );
 function stop() {
@@ -784,8 +803,10 @@ function stop() {
   clearInterval(runnerTimer);
   clearInterval(outreachTimer);
   clearInterval(inboxTimer);
+  clearInterval(agentTimer);
+  agent.shutdown();
   server.close(() => {
-    void Promise.all([releaseWorkspaceLock(), releaseControlLock?.()]).finally(() => process.exit(0));
+    void Promise.all([releaseWorkspaceLock(), releaseControlLock?.(), browser.shutdown()]).finally(() => process.exit(0));
   });
 }
 process.on("SIGINT", stop);

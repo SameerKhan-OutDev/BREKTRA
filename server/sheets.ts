@@ -4,7 +4,9 @@ import type { State } from "../shared/types.ts";
 import { emptyState } from "./domain.ts";
 import { decodeRecord, encodeRecord, migrateState, validateState } from "./schema.ts";
 import { assertSingleCompanyRuntime } from "./company-schema.ts";
+import { preserveTeamRecordFields } from "./outreach-schema.ts";
 export const collections = {
+  agentRuns: "AgentRuns",
   companies: "Companies",
   companyMemberships: "CompanyMemberships",
   companyMigrations: "CompanyMigrations",
@@ -12,6 +14,9 @@ export const collections = {
   sources: "Sources",
   leads: "Relationships",
   campaigns: "Campaigns",
+  icpProfiles: "IdealCustomerProfiles",
+  discoveryLists: "DiscoveryLists",
+  discoveryEntries: "DiscoveryEntries",
   jobs: "Jobs",
   drafts: "Drafts",
   activity: "Activity",
@@ -135,6 +140,7 @@ export class Sheets {
     const tabs = await this.tabs(this.controlId);
     const missing = Object.values(collections).filter((t) => !tabs.includes(t));
     if (missing.length) {
+      this.decodeSnapshot(await this.readControl(tabs));
       await this.request(`${this.controlId}:batchUpdate`, {
         method: "POST",
         body: JSON.stringify({
@@ -223,7 +229,11 @@ export class Sheets {
           const free = values.findIndex((row, i) => i > 0 && !row[0]);
           index = free < 0 ? values.length : free;
         }
-        values[index] = [item.id, encodeRecord(item)];
+        const stored = previous[index];
+        const record = stored?.[0] === item.id && (key === "members" || key === "invitations")
+          ? preserveTeamRecordFields(key, item, decodeRecord(stored[1], item.id, tab, index + 1) as Record<string, unknown>)
+          : item;
+        values[index] = [item.id, encodeRecord(record)];
       }
       const grid = this.grids.get(`${this.controlId}:${tab}`);
       if (!grid || grid.columnCount < 2) throw new Error(`Control tab ${tab} metadata is unavailable. Reconnect before saving.`);

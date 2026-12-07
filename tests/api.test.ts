@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Workspace } from "../shared/types.ts";
+import { spreadsheetCsv } from "../shared/csv-export.ts";
+
+test("spreadsheet export preserves CSV quoting and neutralizes formula cells", () => {
+  assert.equal(
+    spreadsheetCsv([["Name", "Notes"], ['Ada, "A"', "first\nsecond"], ["  =1+1", "@SUM(A1)"], ["\tname", "＋1"]]),
+    '\uFEFF"Name","Notes"\r\n"Ada, ""A""","first\nsecond"\r\n"\'  =1+1","\'@SUM(A1)"\r\n"\'\tname","\'＋1"\r\n',
+  );
+});
 
 test("local API supports the campaign / review workflow and rejects invalid or cross-origin changes", async (t) => {
   const port = 14311;
@@ -57,6 +65,18 @@ test("local API supports the campaign / review workflow and rejects invalid or c
     const initial = (await request("/api/workspace")).body as Workspace;
     assert.equal(initial.health.mode, "demo");
     assert.equal(initial.health.linkedin.connected, false);
+    await t.test("lead tags accept existing untagged leads and reject invalid updates", async () => {
+      const lead = initial.state.leads[0];
+      const url = `/api/leads/${lead.id}/tags`;
+      assert.equal((await request(url, "PATCH", { tags: ["Warm", " Warm ", "warm", "Partner"] })).status, 200);
+      assert.equal((await request(url, "PATCH", { tags: ["bad,tag"] })).status, 400);
+      assert.equal((await request(url, "PATCH", { tags: [], optedOut: true })).status, 400);
+      const updated = ((await request("/api/workspace")).body as Workspace).state.leads.find(item => item.id === lead.id);
+      assert.deepEqual(updated?.tags, ["warm", "Partner"]);
+      assert.equal(updated?.optedOut, lead.optedOut);
+      assert.equal((await request(url, "PATCH", { tags: [] })).status, 200);
+      assert.deepEqual(((await request("/api/workspace")).body as Workspace).state.leads.find(item => item.id === lead.id)?.tags, []);
+    });
     await t.test("a second server cannot control the same workspace on another port", async () => {
       const second = spawn(process.execPath, ["--import", "tsx", "server/index.ts", "--production"], {
         cwd: process.cwd(), env: { ...process.env, PORT: "14312", STORAGE_MODE: "demo", BREKTRA_USE_ENV: "1" }, windowsHide: true, stdio: "pipe",
@@ -178,6 +198,31 @@ test("local API supports the campaign / review workflow and rejects invalid or c
       assert.equal(saved.contextPrompt, updated.contextPrompt);
       assert.equal(saved.pitchStyle, updated.pitchStyle);
       assert.equal(saved.startsAt, updated.startsAt);
+    });
+    await t.test("request campaigns can omit pitch fields and reuse a saved audience", async () => {
+      const profile = { name: "Regional buyers", icp: "Operations directors at regional manufacturers",
+        company: "Example Manufacturing", selling: "Inventory forecasting" };
+      const saved = await request("/api/icp-profiles", "POST", profile);
+      assert.equal(saved.status, 201);
+      const { sourceId, accountId, timezone } = initial.state.campaigns[0];
+      const fields = { name: "Request-only audience", sourceId, accountId, timezone, mode: "requests",
+        dailyLimit: 4, startHour: 0, endHour: 24, icp: profile.icp, icpProfileId: saved.body.id };
+      const created = await request("/api/campaigns", "POST", fields);
+      assert.equal(created.status, 201);
+      assert.equal(created.body.status, "draft");
+      assert.equal(created.body.selling, "");
+      assert.equal((await request("/api/campaigns", "POST", { ...fields, mode: "pitching" })).status, 400);
+      assert.equal((await request("/api/campaigns", "POST", { ...fields, browserOnly: true })).status, 403);
+      assert.equal((await request("/api/campaigns", "POST", { ...fields, icpProfileId: "missing" })).status, 400);
+      const revised = { ...profile, icp: "Operations directors at national manufacturers" };
+      assert.equal((await request(`/api/icp-profiles/${saved.body.id}`, "PUT", revised)).status, 200);
+      const workspace = (await request("/api/workspace")).body as Workspace;
+      assert.equal(workspace.state.icpProfiles.find(item => item.id === saved.body.id)?.icp, revised.icp);
+      assert.equal(workspace.state.campaigns.find(item => item.id === created.body.id)?.icp, profile.icp);
+      assert.equal((await request(`/api/campaigns/${created.body.id}`, "PUT", { ...fields, icpProfileId: undefined })).status, 200);
+      const updated = ((await request("/api/workspace")).body as Workspace).state.campaigns.find(item => item.id === created.body.id);
+      assert.equal(updated?.icpProfileId, undefined);
+      assert.equal(updated?.icp, profile.icp);
     });
     await t.test(
       "review is editable, approval queues a demo pitch, and repeat approval is rejected",

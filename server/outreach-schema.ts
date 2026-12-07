@@ -41,3 +41,12 @@ export const outreachShape = {
   teamMessages: z.array(z.object({ id: key, senderId: key, recipientId: key, body: text.min(1).max(4000), at })),
   invitations: z.array(z.object({ ...ownership, id: key, memberId: key, expiresAt: at, acceptedAt: at.optional() })),
 };
+
+export function preserveTeamRecordFields<T extends { id: string }>(
+  collection: "members" | "invitations", record: T, stored: Record<string, unknown> | undefined,
+) {
+  if (!stored) return record;
+  const known = outreachShape[collection].element.shape;
+  const extras = Object.fromEntries(Object.entries(stored).filter(([key]) => !Object.hasOwn(known, key)));
+  return { ...extras, ...record };
+}

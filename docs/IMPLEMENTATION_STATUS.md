@@ -1,8 +1,261 @@
 # Foundation status
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2). See [version history](../CHANGELOG.md).
+Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
 
 The first milestone is a runnable local workspace with real integration adapters and a simulated outbound execution path.
+
+## 0.11.0 — 21 November 2026 — Lead Discovery
+
+Discovery accepts named ICP filters, public index results and up to six explicit public HTML pages per search. It uses local Ollama to qualify prospects and checks roles against the published title. It links matching evidence across sources only when they identify the same person and employer. Operators save or enrich named lists in Sheets and can reload criteria for a manual rerun. Account assignment moves selected contacts into Leads with pending outreach approval. Browser invitation profiles can choose a lead list at run time.
+
+### Lead Discovery benchmarks
+
+- Apollo uses reusable personas, filters and saved searches. BREKTRA extracts editable criteria from saved ICPs and reloads the criteria from each named list. [Apollo prospect filters](https://knowledge.apollo.io/hc/en-us/articles/4412665755661-Use-Search-Filters-to-Find-Prospects)
+- Clay checks current employment and fills fields from additional sources. BREKTRA uses the published role, exact quoted facts and confirmed identity to retain or fill supported fields. [Clay people and company discovery](https://university.clay.com/docs/finding-companies-and-people-in-clay)
+- Apify and Firecrawl illustrate bounded URL jobs and structured extraction. BREKTRA limits the explicit HTTPS batch, respects robots instructions and checks extracted fields against the supplied text. [Apify input schema](https://apify.com/apify/web-scraper/input-schema) · [Firecrawl structured output](https://www.firecrawl.dev/blog/mastering-firecrawl-scrape-endpoint)
+- PhantomBuster and Octoparse illustrate reusable lead tables and scheduled extraction. The first BREKTRA workflow saves findings to Sheets and supports manual reruns. Recurring collection and additional source adapters need separate validation. [PhantomBuster lead tables](https://support.phantombuster.com/hc/en-us/articles/12572051553810-How-the-LinkedIn-Leads-Page-Works-in-PhantomBuster) · [Octoparse task scheduling](https://helpcenter.octoparse.com/en/articles/6470927-lesson-7-wrap-up-build-your-first-scraping-task)
+
+Use `pnpm verify:discovery:live` after Windows packaging. It provisions an isolated fixture owner, uses real Ollama, checks two public leadership websites and verifies discovery leaves the outreach ledger unchanged. Storage tests cover Sheets serialization, duplicate suppression and assignment using a Sheets API test double.
+
+## 0.10.0 — 21 November 2026 — Browser workspace and campaign profiles
+
+The sidebar page shows Lead campaigns and dedicated browser invitation profiles, eligible lead counts, and run blockers. Starting a browser batch does not activate a campaign's background queue. The existing approval, ownership, schedule, budget and outcome checks still apply to each batch.
+
+The Campaigns page supports reusable ideal customer profiles and mode-specific fields. Campaigns retain their copied audience and pitch details independently of later profile edits. Live LinkedIn verification remains pending.
+
+## 0.9.1 — 12 November 2026 — Illustrated update guide
+
+`UPDATE GUIDE.html` ships beside the Windows launchers. The guide includes written steps and inline SVG illustrations for extracting the ZIP, running the updater, locating an older installation, and signing in.
+
+## 0.9.0 — 12 November 2026 — Portable updates and account continuity
+
+The Windows updater checks the existing encrypted store and configured control spreadsheet before replacing bundled files. The configured directory stays in place, and the previous application files are available for recovery. Fresh extracts can discover the registered installation on the same Windows profile. The login form supports password visibility and distinguishes a workspace connection failure from rejected credentials. Browser walkthrough state is imported per account into encrypted storage.
+
+## 0.8.1 — 10 November 2026 — LinkedIn Settings polish
+
+LinkedIn Accounts and Browser Automation share the workspace Settings card layout, theme colors and responsive spacing. Account readiness, execution mode, and run status are grouped by task. Motion follows the browser's reduced-motion preference.
+
+## 0.8.0 — 10 November 2026 — Windows browser automation preview
+
+The host-local preview runs connection invitations without notes in a dedicated Chrome or Edge profile. It includes approval and automatic modes, a run confirmation preference, bounded batches, and Sheets-backed intent and outcomes. Chromium fixtures cover exact profiles, invitation confirmation, duplicates at the page and provider warnings. LinkedIn production behavior remains unverified.
+
+## 1.8.0 — 10 November 2026 — Linked Helper coverage review
+
+Leads can now be tagged and filtered by tag or supplied email availability. Operators can download the current lead or activity results and use an existing campaign's settings to create a draft. CSV exports quote fields and neutralize spreadsheet formula prefixes. The [coverage register](#linked-helper-coverage-register) tracks the comparison by action and lead source.
+
+## Linked Helper coverage register
+
+Reviewed 10 November 2026 against the [feature catalog](https://www.linkedhelper.com/features), [lead sources](https://www.linkedhelper.com/ai-info#7-linked-helper-compared-with-other-tools), [plug-in store](https://support.linkedhelper.com/hc/en-us/articles/360016844320-Plug-in-store) and [recent changes](https://support.linkedhelper.com/hc/en-us/articles/10334078797970-Recently-added-features).
+
+**Native** means BREKTRA implements the stated scope. **Assisted** means an operator performs the LinkedIn step. **Unavailable** means the capability has no production implementation. Tests refer to repository fixtures. LinkedIn provider verification applies to each operation independently. See the [LinkedIn policy](https://www.linkedin.com/help/linkedin/answer/a1341387/prohibition-of-scraping-software?intendedLocale=en&lang=en-us) and [API access requirements](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access).
+
+### CRM, workflows and controls
+
+| Capability | Coverage and access | Evidence and gap |
+| --- | --- | --- |
+| Contact CRM | Native, authenticated workspace and Sheets for persistence | Sheets and workflow fixtures. One active company. |
+| Lead tags | Native, operator edits and workspace members filter | API validation and clearing tests. Automatic tagging by action is unavailable. |
+| Email search and availability | Native, workspace Leads | Searches supplied addresses. Phone search is unavailable. |
+| Lead CSV export | Native, operator and filtered Leads | CSV encoding regression. Exports stored fields. |
+| Activity CSV export | Native, operator and filtered Activity | CSV encoding regression. Includes a simulation flag. Aggregate campaign statistics export is unavailable. |
+| Custom CRM fields | Unavailable | Requires persisted field definitions and mappings. |
+| List merging and intersection | Unavailable | Import deduplication and lead opt-outs exist. |
+| Exclusion lists | Native, lead-level opt-out | Workflow fixtures. Separate campaign lists are unavailable. |
+| Organization CRM | Unavailable | Leads store supplied company names. |
+| Email finder | Unavailable | Supplied emails and public evidence are supported. No personal mailbox verification or vendor dataset. |
+| Data enrichment | Native, operator and public HTTPS company URL | Company evidence and MX tests. People enrichment and freshness controls are unavailable. |
+| AI personalized outreach | Native, Ollama or labeled demo | Review workflow tests. Drafts require approval. |
+| AI ICP detection | Native for public evidence and draft fit, configured search or Ollama as applicable | Agent and prospect-search fixtures. Automatic qualification routing is unavailable. |
+| AI post comments | Unavailable | Requires post evidence and a reviewed comment workflow. |
+| AI reply assistance | Unavailable | Inbox supports manually written replies with exact-message review. |
+| AI rewriting and translation | Unavailable as a dedicated workflow | Campaign context and pitch prompts are editable. |
+| Template variables | Native for existing outreach variables | Outreach tests. Custom and conditional variables are unavailable. |
+| Personalized image attachments | Unavailable | Requires a reviewed attachment workflow. |
+| Filter by prior message content | Unavailable | Supported follow-up work stops on a detected reply. |
+| Ignore generic replies | Unavailable | Supported sequences stop on replies. |
+| Multi-campaign scheduling | Native, operator | Workflow fixtures for schedules and account limits. Live LinkedIn execution is gated. |
+| Campaign information | Native, authenticated campaign view | Campaign description and settings are stored. |
+| Copy campaign settings | Native, operator and valid source/account pair | Editable prefilled form uses the existing draft creation API. |
+| Clone sequence workflow | Unavailable | Settings copies cover the campaign form. |
+| Drip sequences | Native for Gmail and reviewed LinkedIn task steps | Outreach fixtures. Live Gmail pilot pending. |
+| Per-step delays | Native for sequence waits | Outreach fixtures. No browser action timing controls. |
+| Postpone individual action start | Unavailable | Campaign-level start and sequence waits exist. |
+| Working hours per action | Unavailable | Campaign working hours and daily budgets exist. |
+| Conditional campaign moves | Unavailable | Requires branching, queue transfer and review rules. |
+| Reply checks and stop | Native for supported Gmail sync | Outreach fixtures. LinkedIn reply sync is unavailable. |
+| Unified LinkedIn inbox | Unavailable | The existing inbox supports Gmail and team assignment. |
+| Direct CRM integrations | Unavailable | Sheets is the native CRM store. HubSpot, Salesforce, Pipedrive, Zoho, ActiveCampaign, Close, Streak, Capsule and HighLevel have no connector. |
+| External email sequencers | Unavailable | Reviewed Gmail transport exists. Instantly, Snov.io and Apollo have no connector. |
+| Incoming webhook | Unavailable | Requires signed intake and reviewed persistence. |
+| Lead or reply webhook | Unavailable | Requires signed delivery and a retry ledger. |
+| Organization webhook | Unavailable | Requires an organization model and a signed connector. |
+| Shared storage | Native, authorized Sheets and one active server | Local and hosted package verification. Live hosted pilot pending. |
+| Delegation across client workspaces | Unavailable | Team roles and single-company ownership exist. Multi-company isolation gates activation. |
+| Multiple account records | Native, owner-bound LinkedIn identity when configured | OAuth fixtures. Live account pilot pending. |
+| Browser proxies and fingerprints | Unavailable | No production LinkedIn browser runner. |
+| White-label name and logo | Unavailable | BREKTRA has its own brand and appearance settings. |
+| Licensing and enrichment credits | Unavailable | Linked Helper service features. |
+
+### LinkedIn actions
+
+Assisted actions require an eligible LinkedIn account and a matching lead or approved draft. Unavailable actions require per-operation authorization and a live pilot before dispatch.
+
+| Action | Coverage | Evidence and gap |
+| --- | --- | --- |
+| Identity connection | Native | OAuth fixtures. Live account pilot pending. |
+| Send connection invitation | Assisted or Windows browser preview | Chromium fixtures cover invitations without notes. Live browser pilot and Invitations API access are pending. |
+| Accept incoming invitation | Unavailable | No verified invitation access. |
+| Withdraw sent invitation | Unavailable | No verified invitation access or aged invitation queue. |
+| Check acceptance or first-degree status | Assisted | Leads allows relationship updates. Provider reconciliation pending. |
+| Message a first-degree connection | Assisted | Approved copy and open fixtures. Messages API access and affirmative-send pilot pending. |
+| InMail | Unavailable | No verified send capability. |
+| Message group members | Unavailable | No verified send capability. |
+| Message event attendees | Unavailable | No verified send capability. |
+| Follow or unfollow | Unavailable | No verified social capability. |
+| Like posts or articles | Unavailable | No verified social capability. |
+| Comment on posts or articles | Unavailable | No verified social capability. |
+| Boost posts by tagging people | Unavailable | No verified social capability. |
+| Endorse skills | Unavailable | No verified social capability. |
+| Remove connections | Unavailable | No verified network management capability. |
+| Invite to an event | Unavailable | No verified event capability. |
+| Invite to a group | Unavailable | No verified group capability. |
+| Invite to follow a company page | Unavailable | No verified page invitation capability. |
+| Extract profile fields | Assisted for supplied facts | Reviewed profile intake. No automatic collection. |
+| Extract company or school fields | Unavailable as a LinkedIn action | Public company-page checks exist separately. |
+| Extract employees | Unavailable | No approved source. |
+| Extract message history | Unavailable | No approved history source. |
+| Switch LinkedIn products mid-workflow | Unavailable | No browser workflow execution. |
+
+### Intake sources
+
+Assisted LinkedIn intake accepts operator-supplied public profile URLs and facts. Each LinkedIn list requires approved access for unattended collection. Native CSV and Sheets intake require a configured Sheets workspace.
+
+| Source | Coverage | Evidence and gap |
+| --- | --- | --- |
+| LinkedIn people search | Assisted | Opens search in browser. Operator stages profiles. |
+| First-degree connections | Assisted | Individual profiles. No bulk feed. |
+| School alumni | Assisted | Individual profiles. No alumni adapter. |
+| Company employees | Assisted | Individual profiles. No employee adapter. |
+| Event participants | Assisted | Individual profiles. No participant adapter. |
+| Group members | Assisted | Individual profiles. No group adapter. |
+| Profile viewers | Assisted | Individual profiles where visible. No viewer adapter. |
+| Pending sent invitations | Assisted | Individual profiles. No invitation feed. |
+| Organization search | Unavailable | No organization intake. |
+| Post reactions | Assisted | Individual profiles. No reactions feed. |
+| Post commenters | Assisted | Individual profiles. No comments feed. |
+| Company-page followers | Assisted | Individual profiles where visible. No follower feed. |
+| Personal followers | Assisted | Individual profiles where visible. No follower feed. |
+| Following list | Assisted | Individual profiles. No following feed. |
+| Sales Navigator people search | Assisted | Opens Sales Navigator. Operator stages the public profile URL. |
+| Sales Navigator organization search | Unavailable | No organization intake. |
+| Sales Navigator saved searches | Assisted | Individual public profiles. No recurring search feed. |
+| Sales Navigator lead lists | Assisted | Individual public profiles. No list sync. |
+| Sales Navigator account lists | Unavailable | No account-list adapter. |
+| Recruiter people search | Assisted | Individual public profiles. No Recruiter adapter. |
+| Recruiter projects | Assisted | Individual public profiles. No project sync. |
+| Individual profile page | Assisted | Manual profile intake and review. |
+| Saved page or raw LinkedIn ID extraction | Unavailable | Intake accepts mapped CSV or supplied profile URLs. |
+| CSV file | Native | CSV intake fixtures. Live Sheets pilot pending. |
+| Incoming webhook | Unavailable | No inbound connector. |
+| LinkedIn Lead Gen Form | Unavailable | Lead Sync access and pilot pending. |
+| Google Sheets tab | Native | Workflow and Sheets tests. |
+| Public search index | Native, configured search and Ollama | Prospect-search fixtures. No LinkedIn session dependency. |
+
+## 1.7.0 — 9 November 2026 — First intake milestone
+
+The 1.6.2 baseline passed 125 tests. This milestone adds mapped CSV intake to **Leads → Find prospects**. Operators can preview and select up to 25 records per file, with a 32 KB UTF-8 limit. Preview shows the campaign, account and control-workspace source. It classifies duplicate, opted-out, conflicting and invalid records. CSV leads save to a filename-labeled source with pending outreach approval and a batch fingerprint, record number and import timestamp. Commit rechecks the account and current lead identities in the serialized Sheets write.
+
+| Intake action | Access | Delivery state | Evidence and gap |
+| --- | --- | --- | --- |
+| Map, preview and save CSV prospects | Workspace operator, healthy Sheets and an eligible campaign account | Native, reviewed | CSV parser and API regression tests cover malformed records, role and account checks, aliases, opt-outs, selection, concurrent replay and record serialization. Dedicated live Sheets pilot pending. |
+| Import source Sheets tab | Workspace operator and configured Sheets access | Native | Existing workflow and Sheets persistence regression tests. Source tab remains read-only. |
+| Stage public index candidates | Workspace operator, configured search and Ollama | Native, reviewed | Existing search and API fixtures. Provider quality requires a live pilot. |
+| Stage LinkedIn profiles from an operator's browser | Workspace operator with eligible campaign account | Operator-assisted | Existing reviewed import tests. Browser activity stays with the operator. |
+| Approved LinkedIn feeds and unattended LinkedIn actions | Per-operation provider approval and pilot | Unavailable | Identity connection has fixture coverage. Feed and outreach actions require independent verification. |
+
+## 1.6.2 — 9 November 2026 — Versioned sales system plan
+
+Consolidated the three active implementation roadmaps into the [versioned sales system plan](BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md). This documentation release records the shared lead intake design and LinkedIn capability gates.
+
+## 1.6.1 — 9 November 2026 — Build version in footer
+
+The workspace footer displays the build version from package metadata. The configured Windows installation was running 1.3.0, which predates the Public Web Search setting. Upgrading the installation makes the existing walkthrough available to owners and admins on the host.
+
+## 1.6.0 — 9 November 2026 — Public Web Search walkthrough
+
+The host-only walkthrough verifies a private SearXNG JSON search, guides Ollama and model preparation, and applies the tested connection immediately. The Windows Docker Desktop path creates or reuses a loopback-only container with JSON enabled. Installing Docker Desktop or Ollama when absent uses the providers’ official installers.
+
+## 1.5.0 — 9 November 2026 — Key-free prospect search
+
+The AI Agent and Leads share the public prospect search and reviewed Sheets import. Set `BREKTRA_SEARXNG_URL` to use a private SearXNG instance with JSON search enabled. Optional public Threads and LinkedIn results come from the search provider. Buying-signal checks require a source excerpt and still need operator review for freshness. Automated validation uses simulated search and Ollama responses.
+
+## 1.4.0 — 9 November 2026 — Public Web Search switch
+
+On the host PC, owners and admins can use **Settings → Public Web Search** to save the search flag and apply it by restarting BREKTRA. Search remains available by default for installations with a Brave Search API key. Turning the switch off preserves the key and blocks the search endpoint after restart.
+
+## 1.3.0 — 9 November 2026 — Password recovery and animated logos
+
+Sign-in and registration link to account recovery. Active users can reset their password with an administrator-issued code or with email when an owner has selected a connected Gmail sender in a Sheets-backed workspace. Codes expire after 15 minutes. A successful reset invalidates other codes for that account and revokes its sessions. Reset conversations stay out of Gmail outreach sync. Lost owner access without email recovery uses the existing server operator procedure.
+
+The shared logo animates on sign-in, recovery, loading, the sidebar and the footer. It preserves the sidebar's dashboard link and respects the browser's reduced-motion preference.
+
+Validation: 124 automated tests passed. Recovery checks cover administrator permissions, expiration, concurrent redemption, session revocation, sign-in with the replacement password, and mocked Gmail delivery and inbox exclusion. Live Gmail delivery was outside this validation.
+
+## 1.2.1 — 9 November 2026 — Windows launcher shutdown
+
+The project launchers prefer the configured sibling installation and use the project release folder as a fallback. Portable Start and Stop share an installation lock. Stop identifies the server by its bundled executable and launch arguments and waits for it to exit. Fresh-package checks cover missing and corrupt instance metadata, restart on port 4310, and stopping from a second installation with copied metadata.
+
+## 1.2.0 — 9 November 2026 — AI Agent Settings toggle
+
+On the host PC, owners and admins can use **Settings → BREKTRA AI Agent** to save `BREKTRA_AGENT=1` or `BREKTRA_AGENT=0` to the installation's private `.env`. The Settings notice remains visible while a restart is pending. The active setting changes after **STOP BREKTRA**, then **START BREKTRA**. Hosted deployments and launch-environment overrides are operator-managed.
+
+## 1.1.1 — 9 November 2026 — Browser icon
+
+The shared app page uses the BREKTRA logo for browser favicons and Apple touch shortcuts. Both release packages include and verify the public icon asset.
+
+## 1.1.0 — 9 November 2026 — Public prospect discovery
+
+**Leads → Find prospects → Public web search** is available to workspace operators. Brave Search returns public index excerpts from the web and, when selected, public LinkedIn profiles. The server sends the excerpts to the configured local Ollama model and checks that returned evidence quotes and identity fields appear in the cited results. The UI shows matches, conflicts, and unknowns with the date of the search. The search worker uses the index API and never fetches the indexed URLs.
+
+Operators can stage a candidate with a profile URL or sourced business email and review the selected fields before importing to the `Public prospect search` source in the control spreadsheet. Duplicate and opted-out identities are skipped. Imported leads require separate outreach approval. This feature runs independently of the AI Agent preview and the LinkedIn integration. The original manual LinkedIn workflow is still available in the same dialog.
+
+Server configuration requires `BREKTRA_BRAVE_SEARCH_KEY` and a local Ollama model. Automated qualification tests use simulated Brave and Ollama responses. Live Brave credentials are needed to validate result quality and coverage against the real index. See [local setup](LOCAL_SETUP.md#public-prospect-search).
+
+## 1.0.2 — 8 November 2026 — Repeat Sheets imports
+
+Repeating a Sheets import with only duplicate prospects now reports the skipped rows as a successful result. Mixed imports continue to add new prospects and show duplicate and invalid row counts.
+
+## 1.0.1 — 8 November 2026 — Regional LinkedIn profile imports
+
+Sheets import accepts regional LinkedIn profile URLs and optional language suffixes. BREKTRA stores the canonical profile URL so regional and standard links share the same duplicate check. The import result shows imported, duplicate, and invalid row counts.
+
+## 1.0.0 — 8 November 2026 — AI Agent workspace preview
+
+The AI Agent runs in a keyboard-accessible drawer without changing the workspace navigation or CRM table layout. Its buttons have rotating blue, purple and orange neon borders on hover, a brief press halo and a reduced-motion mode. Closing the drawer leaves research running. The run is scoped to the initiating operator and original campaign. Sheets stores run history in a separate `AgentRuns` control tab, and demo history stays in memory.
+
+The preview qualifies up to two explicitly approved public company pages per run using the configured local Ollama model. The runner uses bounded concurrency and time, requires verbatim supporting evidence for a fit score, and records its source and observation date. It offers a manual browser link for LinkedIn. Approval B previews and commits selected new lead records through the control workspace. Existing matches are held for review in Leads, and new leads require separate outreach approval. Approval C records the exact draft and supports manual copy. Its separately authorized Gmail connector only accesses draft operations. It records an intent before create and holds uncertain results for reconciliation. Users send from Gmail.
+
+On the host or single hosted workspace server, set `BREKTRA_AGENT=1` in the installation's private environment and restart. The entry appears for owners, admins and operators. `BREKTRA_AGENT_CRM=1` enables reviewed CRM creates only in a Sheets workspace. `BREKTRA_AGENT_GMAIL=1` independently enables draft saving in a Sheets workspace. Gmail draft authorization uses the configured Google OAuth client and a separate registered callback at `/api/agent/gmail/callback` on the configured origin. The user authorizes an existing workspace mailbox from that origin. Keep both write gates off until dedicated accounts and the required Google restricted-scope review are ready. Set `BREKTRA_AGENT_STOP=1` and restart to override workspace enablement while retaining run history.
+
+Preview boundaries include operator-supplied URLs, local inference, new CRM records, and service-based draft templates with human editing. Open-ended discovery, updates to existing CRM records, a hosted cloud model, labeled quality evaluation, the reference hardware benchmark, and real Sheets/Gmail authorization and pilot approval remain rollout work.
+
+Validation used automated API and persistence tests, clean Windows and hosted archive checks, and desktop and mobile Chromium review. Sheets lost-response and Gmail ambiguous-create scenarios used test doubles. Browser checks compared the flag-off dashboard against 0.13.1 and exercised drawer focus, run submission and reopening, hover, press and reduced motion.
+
+## 0.13.1 — 5 November 2026 — LinkedIn partner access guidance
+
+LinkedIn Settings and the connection walkthrough explain how to pursue Invitations and Messages API approval, confirm reply access, and verify the approved integration. Live outreach remains gated on provider access and integration validation.
+
+## 0.13.0 — 5 November 2026 — Assisted prospect search
+
+Leads can open a LinkedIn people search using editable campaign ICP keywords. Operators can stage selected profiles and import them into a separate Google Sheets CRM source for review. LinkedIn Settings includes optional Lead Sync access instructions. Automated Lead Sync ingestion is a future integration.
+
+## 0.12.5 — 5 November 2026 — LinkedIn identity callback
+
+Accept the issuer in LinkedIn’s OpenID discovery document and use the authorization code flow with one-time browser-bound state. Identity tokens still require LinkedIn’s signature, the configured audience, valid timestamps and matching UserInfo.
+
+## 0.12.4 — 5 November 2026 — LinkedIn authorization from LAN Settings
+
+Portable Settings directs users to the host PC for LinkedIn connection and reconnection. The API refuses to start authorization from an address that cannot receive the callback cookie. Connected accounts remain usable from the LAN workspace.
 
 ## 0.12.3 — 1 November 2026 — Preserve administrator access on Sheets activation
 

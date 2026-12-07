@@ -8,8 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 const archive = resolve('release/BREKTRA-Server.tar.gz');
 const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(name => !name.endsWith('/'));
-const allowed = new Set(['server.mjs', 'VERSION.txt', 'README.md', 'ABOUT_BREKTRA.md', 'CHANGELOG.md', 'Dockerfile', 'hosted.env.example', 'THIRD-PARTY-NOTICES.txt', 'dist/index.html',
-  ...['WORKING_NOTES.md','BACKEND_IMPLEMENTATION_PLAN.md','IMPLEMENTATION_STATUS.md','PERSISTENCE.md','OUTREACH_EXPANSION_PLAN.md','HOSTED_SETUP.md','UPDATE_0.3.0_IMPLEMENTATION_PLAN.md','COMPANY_MIGRATION.md', 'LOCAL_SETUP.md'].map(name => `docs/${name}`)]);
+const allowed = new Set(['server.mjs', 'VERSION.txt', 'README.md', 'ABOUT_BREKTRA.md', 'CHANGELOG.md', 'Dockerfile', 'hosted.env.example', 'THIRD-PARTY-NOTICES.txt', 'dist/index.html', 'dist/brektra-icon.png',
+  ...['WORKING_NOTES.md','BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md','IMPLEMENTATION_STATUS.md','PERSISTENCE.md','HOSTED_SETUP.md','COMPANY_MIGRATION.md', 'LOCAL_SETUP.md'].map(name => `docs/${name}`)]);
 for (const entry of entries) {
   assert.ok(entry.startsWith('BREKTRA-Server/'), `Unexpected root: ${entry}`);
   const path = entry.slice('BREKTRA-Server/'.length);
@@ -55,6 +55,11 @@ try {
   const setup=await (await request(`${url}/api/setup`)).json();
   assert.equal(setup.local,true);assert.equal(setup.connected,false);assert.ok(!JSON.stringify(setup).includes('private_key'));
   const html=await (await request(url)).text();assert.match(html,/BREKTRA/);
+  assert.match(html,/rel="icon"[^>]*href="\/brektra-icon\.png"/);
+  assert.match(html,/rel="apple-touch-icon"[^>]*href="\/brektra-icon\.png"/);
+  const icon=await request(`${url}/brektra-icon.png`);
+  assert.equal(icon.status,200);assert.match(icon.headers.get('content-type'),/^image\/png/);
+  assert.deepEqual(Buffer.from(await icon.arrayBuffer()),await readFile(resolve('public/brektra-icon.png')));
   for(const match of html.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)) assert.equal((await request(`${url}${match[1]}`)).status,200);
   for(const name of [...allowed].filter(name=>name.startsWith('docs/')))assert.deepEqual(await readFile(join(appRoot,name)),await readFile(resolve(name)));
   const preview=await (await request(`${url}/api/settings/company-migration`)).json();

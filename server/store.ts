@@ -6,6 +6,11 @@ import { companyFingerprint, maintainSingleCompanyOwnership } from "./company.ts
 import { requestContext } from "./context.ts";
 
 function recoverInterrupted(remote: State) {
+  for (const run of remote.agentRuns) if (run.draft?.gmailStatus === "saving") run.draft.gmailStatus = "uncertain";
+  for (const run of remote.agentRuns) if (run.status === "running" || run.status === "queued") {
+    run.status = "paused";
+    run.detail = "Research interrupted. Resume explicitly from the saved evidence.";
+  }
   for (const job of remote.jobs) if (job.status === "running") {
     job.status = job.kind === "draft" ? "failed" : "uncertain";
     job.detail = job.kind === "draft" ? "Interrupted draft generation. Restart the campaign explicitly to prepare a new draft."
@@ -128,7 +133,8 @@ export class Store {
     const operation = this.tail.then(async () => {
       if (companyFingerprint(this.state) !== sourceFingerprint) throw new Error("Your workspace changed. Run the connection check again.");
       if (this.state.campaigns.some((c) => c.status === "running") || this.state.mailboxes.some((m) => m.sendingEnabled) ||
-          this.state.jobs.some((j) => j.status === "running") || this.state.outreachActions.some((a) => a.status === "running"))
+          this.state.jobs.some((j) => j.status === "running") || this.state.outreachActions.some((a) => a.status === "running") ||
+          this.state.agentRuns.some(run => ["queued", "running"].includes(run.status)))
         throw new Error("Pause demo campaigns and mailbox sending, then wait for current work to finish before connecting.");
       const remote = migrateState(await adapter.initialize());
       assertSingleCompanyRuntime(remote);

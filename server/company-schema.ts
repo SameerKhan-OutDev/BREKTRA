@@ -15,9 +15,9 @@ export const companyShape = {
     memberRoles: z.array(z.object({ memberId: key, from: z.enum(["owner", "admin", "operator", "reviewer", "viewer"]),
       to: z.enum(["admin", "sdr", "reviewer", "closer", "viewer"]) }).strict()) }).strict()),
 };
-export const ownedCollections = ["accounts", "sources", "leads", "campaigns", "jobs", "drafts", "activity", "settings",
+export const ownedCollections = ["accounts", "sources", "leads", "campaigns", "icpProfiles", "discoveryLists", "discoveryEntries", "jobs", "drafts", "activity", "settings",
   "trainingExamples", "trainingFeedback", "mailboxes", "sequences", "enrollments", "outreachActions", "outreachReviews",
-  "conversations", "messages", "enrichments", "invitations"] as const;
+  "conversations", "messages", "enrichments", "invitations", "agentRuns"] as const;
 type OwnedCollection = typeof ownedCollections[number];
 
 // Also used by migration tooling. Runtime activation has a separate, stricter
@@ -40,7 +40,9 @@ export function validateCompanyOwnership(state: State) {
     if (!row || row.companyId !== owner.companyId) fail(`${owner.id} references another company's or missing ${target}`);
   };
   for (const l of state.leads) { ref(l, l.accountId, "accounts"); ref(l, l.sourceId, "sources"); }
-  for (const c of state.campaigns) { ref(c, c.accountId, "accounts"); ref(c, c.sourceId, "sources"); }
+  for (const c of state.campaigns) { ref(c, c.accountId, "accounts"); ref(c, c.sourceId, "sources"); ref(c, c.icpProfileId, "icpProfiles"); }
+  for (const entry of state.discoveryEntries) ref(entry, entry.listId, "discoveryLists");
+  for (const job of state.jobs) ref(job, job.sourceId, "sources");
   for (const r of [...state.jobs, ...state.drafts, ...state.enrollments, ...state.outreachActions, ...state.conversations, ...state.activity]) {
     ref(r, r.campaignId, "campaigns"); ref(r, r.leadId, "leads");
   }

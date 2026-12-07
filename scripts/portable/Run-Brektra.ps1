@@ -1,11 +1,32 @@
-param([switch]$NoBrowser)
+param([switch]$NoBrowser, [switch]$Stop, [switch]$ThisFolder, [switch]$DuringUpdate)
 $ErrorActionPreference = 'Stop'
 $appRoot = $PSScriptRoot
+. (Join-Path $appRoot 'Portable-Location.ps1')
+if (!$ThisFolder -and !$DuringUpdate) {
+  try {
+    $existing = Find-BrektraLocation $appRoot
+    if ($existing -and $existing -ne $appRoot) {
+      if (Test-Path -LiteralPath (Join-Path $existing '.runtime\portable-update\ready')) {
+        throw 'A BREKTRA update was interrupted. Run UPDATE BREKTRA from the extracted update ZIP to recover and finish.'
+      }
+      Write-Host "Using your existing BREKTRA installation at $existing."
+      if (!$Stop) { Write-Host 'To install this ZIP over it, open UPDATE BREKTRA.' }
+      $arguments = @()
+      if ($NoBrowser) { $arguments += '-NoBrowser' }
+      if ($Stop) { $arguments += '-Stop' }
+      if (Test-Path -LiteralPath (Join-Path $existing 'Portable-Location.ps1')) { $arguments += '-ThisFolder' }
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $existing 'Run-Brektra.ps1') @arguments
+      if ($LASTEXITCODE -eq 0 -and !$Stop) { Save-BrektraLocation $existing }
+      exit $LASTEXITCODE
+    }
+  } catch {
+    Write-Host "BREKTRA: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+  }
+}
 $runtimePath = Join-Path $appRoot 'runtime\node.exe'
 $runtimeState = Join-Path $appRoot '.runtime'
-$sha = [System.Security.Cryptography.SHA256]::Create()
-try { $workspaceId = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($appRoot.Replace('\', '/').ToLowerInvariant())))).Replace('-', '').ToLowerInvariant() }
-finally { $sha.Dispose() }
+$workspaceId = Get-BrektraMutex $appRoot
 $startupMutex = New-Object System.Threading.Mutex($false, "Local\BREKTRA-$workspaceId")
 $hasMutex = $false
 function Get-BrektraHealth([int]$Port) {
@@ -22,8 +43,32 @@ function Save-Instance([int]$Port, [int]$ProcessId) {
   @{ port = $Port; processId = $ProcessId; workspaceId = $workspaceId } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runtimeState 'instance.json') -Encoding UTF8
 }
 try {
-  $hasMutex = $startupMutex.WaitOne(20000)
-  if (!$hasMutex) { throw 'Another launch is still in progress. Please try again in a moment.' }
+  try { $hasMutex = $startupMutex.WaitOne(20000) }
+  catch [System.Threading.AbandonedMutexException] { $hasMutex = $true }
+  if (!$hasMutex) { throw 'Another Start or Stop is still in progress. Please try again in a moment.' }
+  $instanceFile = Join-Path $runtimeState 'instance.json'
+  if ($Stop) {
+    # Match this installation's actual server even if instance.json is missing or stale.
+    $servers = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object {
+      $_.ExecutablePath -eq $runtimePath -and $_.CommandLine -match '\s(?:"server\.mjs"|server\.mjs)\s+--production\s*$'
+    })
+    foreach ($server in $servers) {
+      $process = Get-Process -Id $server.ProcessId -ErrorAction SilentlyContinue
+      # CIM reports the start time to microsecond precision.
+      if (!$process -or [Math]::Abs(($process.StartTime - $server.CreationDate).Ticks) -ge 10) { continue }
+      # Keep a handle to the verified process so the stop and wait use that process.
+      $null = $process.Handle
+      Stop-Process -InputObject $process
+      if (!$process.WaitForExit(10000)) { throw "BREKTRA did not stop (PID $($process.Id)). Try STOP BREKTRA again." }
+    }
+    if (Test-Path -LiteralPath $instanceFile) { Remove-Item -LiteralPath $instanceFile }
+    if ($servers.Count) { Write-Host 'BREKTRA is stopped. You can start it again any time.' }
+    else { Write-Host 'BREKTRA is already stopped.' }
+    exit 0
+  }
+  if (!$DuringUpdate -and (Test-Path -LiteralPath (Join-Path $runtimeState 'portable-update\ready'))) {
+    throw 'A BREKTRA update was interrupted. Run UPDATE BREKTRA from the extracted update ZIP to recover and finish.'
+  }
   if (!(Test-Path -LiteralPath $runtimePath) -or !(Test-Path -LiteralPath (Join-Path $appRoot 'server.mjs'))) { throw 'Some app files are missing. Extract the entire ZIP into a normal folder before opening START BREKTRA.' }
   New-Item -Path $runtimeState -ItemType Directory -Force | Out-Null
   $preferredPort = 4310
@@ -36,7 +81,6 @@ try {
     }
   }
   if ($preferredPort -lt 1024 -or $preferredPort -gt 65535) { throw 'PORT in .env must be between 1024 and 65535.' }
-  $instanceFile = Join-Path $runtimeState 'instance.json'
   if (Test-Path -LiteralPath $instanceFile) {
     try { $savedInstance = Get-Content -LiteralPath $instanceFile -Raw | ConvertFrom-Json } catch { $savedInstance = $null }
     if ($savedInstance -and $savedInstance.workspaceId -eq $workspaceId) {
@@ -44,6 +88,7 @@ try {
       if ($health -and $health.app -eq 'BREKTRA' -and $health.workspaceId -eq $workspaceId) {
         if ([int]$savedInstance.port -ne $preferredPort) { throw "This installation is still running on port $($savedInstance.port). Use STOP BREKTRA, then start again to use the fixed port $preferredPort." }
         $url = "http://127.0.0.1:$([int]$savedInstance.port)"
+        if (!$DuringUpdate) { Save-BrektraLocation $appRoot }
         if (!$NoBrowser) { Start-Process $url }
         Write-Host "BREKTRA is already running: $url"
         exit 0
@@ -56,6 +101,7 @@ try {
     if ($health -and $health.app -eq 'BREKTRA' -and $health.workspaceId -eq $workspaceId) {
       Save-Instance $preferredPort $health.pid
       $url = "http://127.0.0.1:$preferredPort"
+      if (!$DuringUpdate) { Save-BrektraLocation $appRoot }
       if (!$NoBrowser) { Start-Process $url }
       Write-Host "BREKTRA is already running: $url"
       exit 0
@@ -79,6 +125,7 @@ try {
     throw "BREKTRA could not start. See the error log in $runtimeState, or extract a fresh copy of the ZIP."
   }
   $url = "http://127.0.0.1:$availablePort"
+  if (!$DuringUpdate) { Save-BrektraLocation $appRoot }
   if (!$NoBrowser) { Start-Process $url }
   Write-Host "BREKTRA is ready: $url"
   if ($env:BREKTRA_LAN -eq '1') {
@@ -102,6 +149,7 @@ try {
     Write-Host 'If another device cannot connect, run ALLOW LAN ACCESS to configure Windows Firewall.'
   }
   Write-Host 'Use STOP BREKTRA when you want to close the app completely.'
+  exit 0
 } catch {
   Write-Host "BREKTRA: $($_.Exception.Message)" -ForegroundColor Red
   exit 1

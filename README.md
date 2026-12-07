@@ -1,6 +1,24 @@
 # BREKTRA
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2).
+Current release: **0.11.0** (browser automation preview).
+
+**Already using BREKTRA on Windows?** Extract the new ZIP into a separate folder and double-click **UPDATE BREKTRA**. Then sign in with your existing account. Open **UPDATE GUIDE.html** beside the Windows launchers for illustrated instructions. [Windows update instructions](docs/LOCAL_SETUP.md#storage-upgrades-and-recovery)
+
+On the Windows host, open **LinkedIn Browser Automation** from the sidebar. Run invitations from a Lead campaign or save a dedicated browser invitation profile on the page. See the [setup and limits](docs/LOCAL_SETUP.md#linkedin-browser-automation-preview).
+
+Use **Campaigns → Ideal customer profiles** to save an audience and optional company and offer defaults. Choose a saved profile when creating or editing a campaign. Requests mode hides the pitch fields.
+
+Use **Leads → Lead Discovery** to turn a saved customer profile into editable search filters, research public company pages in batches, and save evidence-backed findings to Sheets. Assign selected contacts to a workspace account when the list is ready for outreach review. [Lead Discovery setup and workflow](docs/LOCAL_SETUP.md#lead-discovery)
+
+Use **Leads** to tag contacts, find supplied email addresses, and export filtered results. **Activity** exports its filtered event log. **Campaigns → Copy settings** opens a prefilled draft campaign. See the [Linked Helper coverage register](docs/IMPLEMENTATION_STATUS.md#linked-helper-coverage-register) for supported workflows and gaps.
+
+Use **Leads → Find prospects → Import CSV** to map a UTF-8 file, review identity matches and save selected prospects for outreach approval. Each file can contain up to 25 prospects and 32 KB. Choose a campaign with an eligible account in a connected Sheets workspace.
+
+**Find prospects → Public web search** discovers candidates by role, industry, geography, company size, and exclusions. Brave Search supplies public index excerpts, optionally including public LinkedIn profiles. Local Ollama checks the evidence and flags gaps. Select candidates to review before importing them into Sheets. See [public search setup](docs/LOCAL_SETUP.md#public-prospect-search).
+
+**BREKTRA 1.0 introduces the AI Agent workspace preview.** Use its side panel to approve a research scope, inspect dated prospect evidence, review proposed CRM records and approve exact email drafts. It runs with local Ollama and is disabled by default. See [preview setup and scope](docs/IMPLEMENTATION_STATUS.md#100--8-november-2026--ai-agent-workspace-preview).
+
+On the host PC, an owner or admin can enable or disable it from **Settings → BREKTRA AI Agent**. After saving, use **STOP BREKTRA**, then **START BREKTRA** to apply the change.
 
 Windows first run: extract the complete release and open **Setup_BREKTRA.exe**. Its Obsidian Mint wizard checks the bundled runtime, installs/starts Ollama, downloads a supported model, guides account and Google Sheets setup, and opens BREKTRA after a readiness review. Google permissions and LinkedIn/Gmail authorization still require your actions. Use START BREKTRA for later quick launches. See [setup details](docs/LOCAL_SETUP.md).
 
@@ -11,11 +29,11 @@ Sign in using your username or email. Choose a username when registering or acce
 
 A local outreach workspace built with React, TypeScript, Express, Google Sheets, and Ollama.
 
-Update 0.3.0 begins the company foundation: **Settings → Company setup** previews and prepares existing records for one named company, with backup acknowledgement and paused sending. Multiple companies and private company access remain disabled. See [migration instructions](docs/COMPANY_MIGRATION.md) and the [implementation roadmap](docs/UPDATE_0.3.0_IMPLEMENTATION_PLAN.md) for delivered scope and remaining work.
+Update 0.3.0 begins the company foundation: **Settings → Company setup** previews and prepares existing records for one named company, with backup acknowledgement and paused sending. Multiple companies and private company access remain disabled. See [migration instructions](docs/COMPANY_MIGRATION.md) and the [implementation plan](docs/BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md#4-shared-company-workspace-and-sales-operations) for delivered scope and remaining work.
 
-Working requirements, including rebuilding the portable app after changes, are recorded in [docs/WORKING_NOTES.md](docs/WORKING_NOTES.md). The phased live backend plan is in [docs/BACKEND_IMPLEMENTATION_PLAN.md](docs/BACKEND_IMPLEMENTATION_PLAN.md). Both documents are included in the portable package's `docs` folder. Planning does not enable live LinkedIn sending.
+Working requirements, including rebuilding the portable app after changes, are recorded in [docs/WORKING_NOTES.md](docs/WORKING_NOTES.md). The [versioned implementation plan](docs/BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md) covers the proprietary sales system and live backend. Both documents are included in the portable package's `docs` folder. Planning does not enable live LinkedIn sending.
 
-The outreach expansion adds campaign sequences, a Gmail transport/inbox, source-backed company enrichment and authenticated team access. The interface adds only **Inbox** to navigation; sequences belong to each campaign, contact/evidence review to Leads, and Gmail/team settings are collapsed in Settings. See [the implementation plan](docs/OUTREACH_EXPANSION_PLAN.md) and [Gmail/hosted setup](docs/HOSTED_SETUP.md) for capabilities, prerequisites and validation boundaries. Google Sheets remains the application database.
+The outreach expansion adds campaign sequences, a Gmail transport/inbox, source-backed company enrichment and authenticated team access. The interface adds only **Inbox** to navigation; sequences belong to each campaign, contact/evidence review to Leads, and Gmail/team settings are collapsed in Settings. See [the campaign and inbox plan](docs/BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md#3-campaigns-ai-inbox-and-measurement) and [Gmail/hosted setup](docs/HOSTED_SETUP.md) for capabilities, prerequisites and validation boundaries. Google Sheets remains the application database.
 
 Gmail sending requires your OAuth setup, a Sheets workspace, separately approved leads, reviewed exact messages and an explicitly enabled mailbox. Accepted by Gmail does not mean delivered to the recipient. Live LinkedIn sending remains unavailable. Demo mail and conversations are simulated and reset on restart. Company-page enrichment is public-page evidence/MX checking, not personal-profile enrichment or address verification.
 
@@ -27,7 +45,7 @@ Choose **Settings → Personalization → Dark** for BREKTRA’s Obsidian Mint c
 
 ## Open the app without commands (Windows)
 
-On this computer, double-click **START BREKTRA.cmd** in the project folder. The app starts in the background and opens your browser. Double-click **STOP BREKTRA.cmd** to stop it. Clicking Start again reopens the existing copy instead of launching a second one.
+On this computer, double-click **START BREKTRA.cmd** in the project folder. The app starts in the background and opens your browser. Double-click **STOP BREKTRA.cmd** to stop it. Both files use the configured `D:\BREKTRA-app\BREKTRA` installation when present and fall back to the project’s portable release folder otherwise. Clicking Start again reopens the existing copy instead of launching a second one.
 
 For your partner, send **release/BREKTRA-Windows-x64.zip**. She should:
 

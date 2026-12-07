@@ -77,6 +77,7 @@ export function LeadDetails({lead,s,action:perform,busy,close}:{lead:Lead;s:Stat
   const operate = usePermission("operate"), review = usePermission("review"), [email,setEmail] = useState(lead.email || ""), [website,setWebsite] = useState(lead.website || "");
   const evidence = s.enrichments.filter((e) => e.leadId === lead.id).sort((a,b) => b.checkedAt.localeCompare(a.checkedAt));
   const [resumeReason,setResumeReason] = useState("");
+  const [tags, setTags] = useState((lead.tags ?? []).join(", "));
   return <Dialog title={lead.name} close={close}><div className="feature-body">
     <p className="feature-intro">{lead.title} · {lead.company}</p>
     {error && <p className="feature-error" role="alert">{error}</p>}
@@ -91,6 +92,21 @@ export function LeadDetails({lead,s,action:perform,busy,close}:{lead:Lead;s:Stat
       {!!e.listedEmails.length && <p>Listed website emails: {e.listedEmails.join(", ")}. These are not verified personal addresses.</p>}<p>Email domain: {e.emailDomainStatus.replaceAll("_"," ")}</p>
       {e.status === "pending" && operate && <div className="feature-actions"><button className="button" disabled={busy} onClick={() => void action(() => api(`/enrichments/${e.id}`,"PATCH",{status:"rejected"}),"Evidence rejected.")}>Reject</button><button className="button primary" disabled={busy} onClick={() => void action(() => api(`/enrichments/${e.id}`,"PATCH",{status:"accepted"}),"Sourced company evidence added to lead notes.")}>Accept evidence</button></div>}
     </article>)}</section>
+    <section className="feature-section">
+      <h3>Tags</h3>
+      {operate ? <form className="feature-fields" onSubmit={event => {
+        event.preventDefault();
+        void action(() => api(`/leads/${lead.id}/tags`, "PATCH", {
+          tags: tags.split(",").map(tag => tag.trim()).filter(Boolean),
+        }), "Lead tags saved.");
+      }}>
+        <label className="field"><span>Edit tags</span>
+          <input value={tags} onChange={event => setTags(event.target.value)} disabled={busy} aria-describedby="lead-tag-help" />
+          <small id="lead-tag-help">Separate up to 12 tags with commas. Each tag can have up to 40 characters.</small>
+        </label>
+        <div className="feature-actions"><button className="button" disabled={busy}>Save tags</button></div>
+      </form> : <p>{lead.tags?.join(", ") || "No tags"}</p>}
+    </section>
     <section className="feature-section"><h3>Supplied notes</h3><p className="message-text">{lead.notes || "No notes supplied."}</p></section>
   </div></Dialog>;
 }
@@ -162,7 +178,35 @@ export function SettingsExtensions({workspace,action,busy}:{workspace:Workspace;
       {s.mailboxes.map((m) => <div className="mailbox-settings" key={m.id}><div className="feature-list-row"><div><strong>{m.email}</strong><small>{m.provider === "demo" ? "Demo mailbox" : m.status.replaceAll("_"," ")}{m.syncedAt ? ` · Synced ${stamp(m.syncedAt)}` : ""}</small></div><span className={`badge ${m.sendingEnabled ? "green" : "neutral"}`}>{m.sendingEnabled ? "Sending enabled" : "Sending paused"}</span></div>{m.syncError && <p className="feature-error">{m.syncError}</p>}
         <div className="feature-actions">{manage && <><label className="field mailbox-budget"><span>Shared daily budget</span><input type="number" aria-label={`Daily budget for ${m.email}`} min={1} max={100} defaultValue={m.dailyBudget} key={m.dailyBudget} onBlur={(e) => {const value=Number(e.target.value);if(value!==m.dailyBudget)void action(() => api(`/mailboxes/${m.id}`,"PATCH",{sendingEnabled:m.sendingEnabled,dailyBudget:value}),"Mailbox budget saved.");}}/></label><button className="button" disabled={busy || m.status !== "connected"} onClick={() => void action(() => api(`/mailboxes/${m.id}`,"PATCH",{sendingEnabled:!m.sendingEnabled,dailyBudget:m.dailyBudget}),m.sendingEnabled ? "Sending paused." : "Sending enabled. Exact message approval is still required.")}>{m.sendingEnabled ? "Pause sending" : "Enable sending"}</button></>}{operate && <button className="button" disabled={busy || m.status !== "connected"} onClick={() => void action(() => api(`/mailboxes/${m.id}/sync`,"POST"),"Tracked conversations synced.")}>Sync</button>}{manage && m.provider !== "demo" && <button className="button danger-text" disabled={busy} onClick={() => void action(() => api(`/mailboxes/${m.id}/disconnect`,"POST"),"Mailbox disconnected; tokens removed from this server.")}>Disconnect</button>}</div></div>)}
       <p className="feature-help">Gmail API acceptance is recorded separately from recipient delivery. Opens are not tracked. Unknown send results stop for investigation.</p>
+      {auth?.required && auth.user?.role === "owner" && <RecoveryMailbox mailboxes={s.mailboxes} action={action} busy={busy} />}
     </div></details>
 
   </div>;
+}
+
+function RecoveryMailbox({ mailboxes, action, busy }: { mailboxes: State["mailboxes"]; action: Action; busy: boolean }) {
+  const [saved, setSaved] = useState<string | null | undefined>(undefined), [selected, setSelected] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<{ mailboxId: string | null }>("/team/recovery-mailbox", "GET", undefined, controller.signal)
+      .then(result => { setSaved(result.mailboxId); setSelected(result.mailboxId ?? ""); })
+      .catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
+    return () => controller.abort();
+  }, []);
+  const connected = mailboxes.filter(m => m.provider === "gmail" && m.status === "connected");
+  const unavailable = selected && !connected.some(m => m.id === selected);
+  return <details className="oauth-setup"><summary>Password recovery email</summary>
+    <p className="feature-help">Choose which connected Gmail mailbox sends reset codes to registered team email addresses. This setting is separate from outreach sending.</p>
+    {error && <p className="feature-error" role="alert">{error}</p>}
+    <label className="field"><span>Recovery sender</span><select disabled={saved === undefined || busy} value={selected} onChange={event => setSelected(event.target.value)}>
+      <option value="">Recovery email off</option>
+      {unavailable && <option value={selected} disabled>Previously selected mailbox is unavailable</option>}
+      {connected.map(mailbox => <option key={mailbox.id} value={mailbox.id}>{mailbox.email}</option>)}
+    </select></label>
+    <button type="button" className="button" disabled={busy || saved === undefined || !!unavailable || selected === (saved ?? "")} onClick={() => void action(async () => {
+      const result = await api<{ mailboxId: string | null }>("/team/recovery-mailbox", "PUT", { mailboxId: selected || null });
+      setSaved(result.mailboxId);
+    }, "Recovery email settings saved.")}>Save recovery sender</button>
+  </details>;
 }

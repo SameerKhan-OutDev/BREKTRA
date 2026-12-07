@@ -1,8 +1,25 @@
 # Guided local workspace setup
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2). See [version history](../CHANGELOG.md).
+Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
 
 Use **Settings → Real workspace setup** in the portable Windows app. There are no environment-file edits, terminal commands or server restarts in this flow.
+
+## Lead Discovery
+
+1. Open **Leads → Lead Discovery**. Choose an ideal customer profile or enter filters. Ollama copies phrases from the profile into editable filters.
+2. Use the configured public index, paste up to six public HTTPS company or directory pages, or combine the two. Direct page reads check robots rules, stay within the supplied site and use only readable HTML. The existing Public Web Search setup supports a private SearXNG instance or Brave Search. The direct-page path requires no search provider.
+3. Review exact source quotes and unknown fields. Save selected findings as a named list in your Sheets workspace. Use **Saved lists → Load saved search** to run the criteria again. Saving to the same destination skips duplicates and can fill missing details when the same identity is supported.
+4. Select findings with a sourced business email or LinkedIn profile and assign them to an outreach account. The list becomes a lead source after the first assignment. New leads start with an unknown relationship and pending outreach approval.
+
+## LinkedIn browser automation preview
+
+1. On the Windows host, sign in to BREKTRA and connect your LinkedIn identity in a healthy Sheets workspace. Install Chrome or Edge if neither is present.
+2. Open **LinkedIn Browser Automation** from the sidebar. In **Browser settings**, choose your account, enter your own public LinkedIn profile URL and save **Approve each invitation** or **Automatic after start**. The separate run confirmation can be switched off.
+3. Click **Open dedicated browser** and sign in directly in its window. The browser keeps its profile in the installation's private `.runtime/browser-profiles` directory.
+4. Under **Invitation run**, choose **Lead campaigns** or **Browser profiles**. Request and balanced campaigns with their sequence off can be used from draft, paused or running status. The page explains any blocker for the selected source. A new browser profile saves your account, run window and daily limit. Choose its lead list at run time or save one as an optional default.
+5. Start a batch of one to five approved, unconnected leads within the source's run window and budgets. When the profile displays Pending, the run advances.
+
+The preview handles English pages with a visible Connect button and invitations without a note. Provider warnings, unexpected pages, limits and uncertainty stop the batch. Verify an uncertain attempt manually before continuing. Validation used local Chromium fixtures. A live LinkedIn pilot is pending. LinkedIn can restrict accounts for unauthorized automation. [LinkedIn policy](https://www.linkedin.com/help/linkedin/answer/a1341543)
 
 ## Windows first-run setup (0.12.0)
 
@@ -13,6 +30,22 @@ Choose Next through the checks and local AI step. Automatic Ollama installation 
 Create the first owner or sign in to the existing installation as owner/admin. Google requires your actions in its portal: enable Sheets API in your project, create/select a service account and JSON key, and share a dedicated spreadsheet with the service-account email as Editor. The wizard provides the portal buttons, file picker and email copy. Next checks access; **Connect workspace** explicitly confirms creation of control tabs, pauses campaigns/mailboxes and never copies demo records. Keys/passwords remain in memory during setup and are saved only by the existing encrypted server infrastructure. A configured workspace is preserved; an explicit **Set up Sheets later** choice leaves demo mode, clearly labeled at review.
 
 **Launch BREKTRA** verifies readiness and opens Settings in your default browser. Sign in again there. Continue any Gmail/LinkedIn provider approvals in Settings; these are not dependencies the installer can grant. No outreach is enabled by setup. On upgrades keep the existing installation's private .runtime; never distribute that configured folder. Reopening setup rechecks files and reuses installed models. Closing unfinished setup stops a server it started, while leaving a pre-existing server alone. **START BREKTRA** remains the quick launcher after setup, and **STOP BREKTRA** stops the app. LAN firewall access remains an explicit ALLOW LAN ACCESS action when needed.
+
+## Public prospect search
+
+On the host PC, sign in as an owner or admin and open **Settings → Public Web Search → Start walkthrough**. Choose **Connect an existing instance** to test a loopback or private LAN address. Choose **Run on this PC** to check Docker Desktop, open it if stopped, and start a BREKTRA-managed SearXNG container with JSON enabled. If Docker Desktop is missing, finish its official Windows installer and return to **Check Docker**. Docker must use Linux containers. The container listens only on the host and can keep running when BREKTRA stops.
+
+The walkthrough runs a sample query to verify real JSON results, then checks Ollama. Start Ollama or download and select a supported model when prompted. **Enable Public Web Search** saves the verified provider and applies it immediately. **Try a prospect search** opens the Leads search form. The walkthrough can pause and resume. After reloading before setup finishes, test the connection again.
+
+### Manual or operator-managed setup
+
+1. For key-free search, run a trusted [SearXNG instance](https://docs.searxng.org/admin/installation.html). In its `settings.yml`, include `json` under `search.formats` and restart SearXNG. Test `/search?q=game+development&format=json` in the browser on the host. Keep the service private and use engines that support your intended use. Public instances commonly disable JSON.
+2. In the installed BREKTRA folder, edit the private `.env` beside `server.mjs` and set `BREKTRA_SEARXNG_URL=http://127.0.0.1:8080`, using the actual base URL without `/search`. Use **STOP BREKTRA**, then **START BREKTRA**. Alternatively, configure `BREKTRA_BRAVE_SEARCH_KEY` with a [Brave Search API plan](https://api-dashboard.search.brave.com/) that permits your usage. BREKTRA uses SearXNG when its URL is set.
+3. On the host PC, owners and admins can use **Settings → Public Web Search** to turn discovery on or off. The switch saves `BREKTRA_PUBLIC_SEARCH` in the private `.env` and takes effect after restart.
+4. Confirm the configured model is installed and running in Ollama. Open **Leads → Find prospects → Public web search** or **AI Agent → Find prospects on the public web**. Enter a role plus any industry, geography, company size, buying signal, or exclusions. Search sends these keywords to the configured provider. The optional LinkedIn and Threads queries use indexed public results. Check the cited excerpt and its date before treating it as current demand.
+5. Review the cited results and filter by evidence status. Search excerpts can be incomplete or stale. Check any uncertain details, then stage candidates with a LinkedIn profile URL or a sourced business email. Import the selected candidates with a healthy Sheets workspace and a campaign with a real BREKTRA account. A connected LinkedIn account is optional.
+
+Search results live in the open dialog. Imported CRM rows retain the reviewed identity fields and source links that fit in the notes field. Outreach approval starts pending.
 
 ## Connect Google Sheets
 
@@ -40,6 +73,14 @@ The model list is checked before selection. A pull must report success and the m
 Ollama runs separately from BREKTRA and may continue running when the app stops. A download is cancelled if the BREKTRA process stops; check installed models or retry after restarting. Download status itself is transient, while successful model selection is persisted. Setup does not send prospect information, start a campaign or enable Gmail sending.
 
 ## Storage, upgrades and recovery
+
+Open **UPDATE GUIDE.html** beside the Windows launchers for illustrated instructions you can read offline.
+
+For an update, extract the new ZIP beside your existing installation and double-click **UPDATE BREKTRA** in the new folder. The updater finds the installation saved for your Windows profile, or asks you to select the existing folder on the first update from an older build. It stops that app, checks your stored configuration and any connected control spreadsheet, replaces the bundled files, and opens the same workspace for sign-in. Keep using your original shortcut. **START BREKTRA** in a clean extract opens a known installation when it can find one.
+
+Use the same Windows profile that originally configured the installation. The updater retains the previous bundled files under `.runtime/previous-app`. If the update is interrupted, rerun **UPDATE BREKTRA** from the same ZIP to recover the application files and retry. Keep a separate private backup of your encrypted storage, key, configuration, and control spreadsheet for data recovery.
+
+Choose **Forgot password?** at sign-in. In demo mode, a workspace administrator can generate a one-time code in **Team → Password recovery** for an eligible teammate. A Sheets-backed workspace can also enable Gmail recovery. If the workspace owner is locked out without email recovery, use the server operator procedure. See [team access and recovery](HOSTED_SETUP.md#team-access-and-recovery).
 
 Connection settings and uploaded credentials are stored as encrypted private infrastructure under `.runtime`, alongside the existing Gmail private storage. On personal Windows installations its encryption key is protected for the current Windows user. This is configuration, not a replacement application database; business records remain in Sheets. Keep matching private storage/key material in your private backups. Never share a configured app folder.
 

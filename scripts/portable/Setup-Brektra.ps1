@@ -1,5 +1,16 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+. (Join-Path $PSScriptRoot 'Portable-Location.ps1')
+try { $existing = Find-BrektraLocation $PSScriptRoot }
+catch {
+  [System.Windows.MessageBox]::Show($_.Exception.Message, 'BREKTRA Setup') | Out-Null
+  exit 1
+}
+if ($existing -and $existing -ne $PSScriptRoot) {
+  $choice = [System.Windows.MessageBox]::Show("BREKTRA already has an installation on this PC. Update it using this ZIP?", 'Update BREKTRA', 'YesNo', 'Question')
+  if ($choice -eq 'Yes') { Start-Process (Join-Path $PSScriptRoot 'UPDATE BREKTRA.cmd') }
+  exit 0
+}
 $script:context = [hashtable]::Synchronized(@{ Root=$PSScriptRoot; Checked=$false; AIReady=$false; AccountReady=$false; SheetsReady=$false; Installing=$false; Cancel=$false; Ollama='http://127.0.0.1:11434'; StartedHere=$false; Finished=$false })
 $script:step = 0
 $script:operation = $null

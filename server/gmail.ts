@@ -17,7 +17,9 @@ export class RejectedSend extends Error {}
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const headerAddress = (value: string) => normalizeEmail(value.match(/<([^<>]+)>/)?.[1] || value);
 const scopes = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"];
-export function rawMessage(mailbox: Mailbox, action: OutreachAction, replyTo?: string) {
+const draftScopes = ["https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.readonly"];
+const recoverySubject = "Your BREKTRA password reset code";
+export function rawMessage(mailbox: Pick<Mailbox, "email">, action: Pick<OutreachAction, "recipient" | "subject" | "body" | "messageId">, replyTo?: string) {
   for (const header of [mailbox.email, action.recipient, action.subject, action.messageId, replyTo || ""])
     if (/[\r\n]/.test(header)) throw new RejectedSend("Email headers contain an invalid line break.");
   const headers = [`From: ${mailbox.email}`, `To: ${action.recipient}`,
@@ -51,18 +53,21 @@ export function decodeMessage(message: any): MailMessage {
 }
 export class Gmail implements MailProvider {
   private refreshing = new Map<string, Promise<string>>();
-  readonly pending = new Map<string, { verifier: string; actorId: string; expires: number }>();
-  constructor(private secrets: Secrets, readonly origin: string, private http: typeof fetch = fetch) {}
-  get redirectUri() { return `${this.origin}/api/gmail/callback`; }
+  readonly pending = new Map<string, { verifier: string; actorId: string; expires: number; authorize?: (email: string) => void }>();
+  constructor(private secrets: Secrets, readonly origin: string, private http: typeof fetch = fetch, private draftOnly = false) {}
+  get redirectUri() { return `${this.origin}/api/${this.draftOnly ? "agent/gmail" : "gmail"}/callback`; }
+  private get scopes() { return this.draftOnly ? draftScopes : scopes; }
+  private tokenKey(mailboxId: string) { return `${this.draftOnly ? "agent.gmail" : "gmail"}.tokens.${mailboxId}`; }
+  private draftKey(actorId: string, email: string) { return createHash("sha256").update(JSON.stringify([actorId, email])).digest("hex"); }
   async configured() { return !!(await this.secrets.get<GmailConfig>("gmail.config")); }
-  async authorize(actorId: string) {
+  async authorize(actorId: string, authorize?: (email: string) => void) {
     const config = await this.secrets.get<GmailConfig>("gmail.config");
     if (!config) throw new Error("Configure the Google OAuth client in Settings first.");
     for (const [key, value] of this.pending) if (value.expires < Date.now()) this.pending.delete(key);
     const state = randomBytes(32).toString("base64url"), verifier = randomBytes(48).toString("base64url");
-    this.pending.set(state, { verifier, actorId, expires: Date.now() + 600000 });
+    this.pending.set(state, { verifier, actorId, expires: Date.now() + 600000, authorize });
     const query = new URLSearchParams({ client_id: config.clientId, redirect_uri: this.redirectUri,
-      response_type: "code", scope: scopes.join(" "), access_type: "offline", prompt: "consent", state,
+      response_type: "code", scope: this.scopes.join(" "), access_type: "offline", prompt: "consent", state,
       code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" });
     return { url: `https://accounts.google.com/o/oauth2/v2/auth?${query}`, state };
   }
@@ -74,8 +79,10 @@ export class Gmail implements MailProvider {
     if (!config) throw new Error("Google OAuth configuration is missing.");
     const token = await this.tokenRequest({ client_id: config.clientId, client_secret: config.clientSecret,
       code, code_verifier: pending.verifier, redirect_uri: this.redirectUri, grant_type: "authorization_code" });
-    if (!token.refresh_token || !scopes.every((scope) => String(token.scope || "").split(" ").includes(scope)))
-      throw new Error("Google did not grant both reading/sending access and offline refresh. Reconnect and allow the requested scopes.");
+    if (!token.refresh_token || !this.scopes.every((scope) => String(token.scope || "").split(" ").includes(scope)))
+      throw new Error(this.draftOnly
+        ? "Google did not grant the required draft permissions and offline refresh. Reconnect and allow the requested scopes."
+        : "Google did not grant both reading/sending access and offline refresh. Reconnect and allow the requested scopes.");
     const response = await this.http("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
       headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(15000),
     });
@@ -83,7 +90,8 @@ export class Gmail implements MailProvider {
     const profile = await response.json() as { emailAddress?: string };
     if (!profile.emailAddress || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.emailAddress)) throw new Error("Google returned no valid mailbox identity.");
     const email = normalizeEmail(profile.emailAddress), mailboxId = `gmail_${createHash("sha256").update(email).digest("hex").slice(0, 24)}`;
-    await this.secrets.set(`gmail.tokens.${mailboxId}`, { refreshToken: token.refresh_token,
+    pending.authorize?.(email);
+    await this.secrets.set(this.tokenKey(this.draftOnly ? this.draftKey(pending.actorId, email) : mailboxId), { refreshToken: token.refresh_token,
       accessToken: token.access_token, expiresAt: Date.now() + Number(token.expires_in || 3600) * 1000 });
     return { mailboxId, email, actorId: pending.actorId };
   }
@@ -95,24 +103,26 @@ export class Gmail implements MailProvider {
     if (!data.access_token) throw new Error("Google returned no access token. Reconnect Gmail.");
     return data;
   }
-  private async accessToken(mailbox: Mailbox): Promise<string> {
+  private async accessToken(mailbox: Pick<Mailbox, "id">): Promise<string> {
     const current = this.refreshing.get(mailbox.id);
     if (current) return current;
     const operation = (async () => {
-      const tokens = await this.secrets.get<Tokens>(`gmail.tokens.${mailbox.id}`);
+      const tokens = await this.secrets.get<Tokens>(this.tokenKey(mailbox.id));
       if (!tokens) throw new Error("Gmail needs sign-in. Reconnect in Settings.");
       if (tokens.expiresAt > Date.now() + 60000) return tokens.accessToken;
       const config = await this.secrets.get<GmailConfig>("gmail.config");
       if (!config) throw new Error("Google OAuth configuration is missing.");
       const next = await this.tokenRequest({ client_id: config.clientId, client_secret: config.clientSecret, refresh_token: tokens.refreshToken, grant_type: "refresh_token" });
-      await this.secrets.set(`gmail.tokens.${mailbox.id}`, { ...tokens, accessToken: next.access_token,
+      await this.secrets.set(this.tokenKey(mailbox.id), { ...tokens, accessToken: next.access_token,
         refreshToken: next.refresh_token || tokens.refreshToken, expiresAt: Date.now() + Number(next.expires_in || 3600) * 1000 });
       return String(next.access_token);
     })();
     this.refreshing.set(mailbox.id, operation);
     try { return await operation; } finally { this.refreshing.delete(mailbox.id); }
   }
-  private async request(mailbox: Mailbox, path: string, body?: object, confirm?: () => Promise<void>): Promise<any> {
+  private async request(mailbox: Pick<Mailbox, "id">, path: string, body?: object, confirm?: () => Promise<void>): Promise<any> {
+    if (this.draftOnly && (body ? path !== "drafts" : !/^drafts(?:\?|\/[A-Za-z0-9_-]+$)/.test(path)))
+      throw new Error("Agent authorization is limited to Gmail drafts.");
     let token: string;
     try { token = await this.accessToken(mailbox); }
     catch (error) {
@@ -131,11 +141,44 @@ export class Gmail implements MailProvider {
     }
     return response.json();
   }
+  async draftConnected(actorId: string, email: string) {
+    return this.draftOnly && !!(await this.secrets.get<Tokens>(this.tokenKey(this.draftKey(actorId, email))));
+  }
+  async createAgentDraft(actorId: string, email: string, draft: Pick<OutreachAction, "recipient" | "subject" | "body" | "messageId">, confirm: () => Promise<void>) {
+    if (!this.draftOnly) throw new Error("Agent drafts require separate authorization.");
+    const result = await this.request({ id: this.draftKey(actorId, email) }, "drafts",
+      { message: { raw: rawMessage({ email }, draft) } }, confirm);
+    if (typeof result.id !== "string" || !result.id) throw new Error("Gmail did not return a draft ID.");
+    return result.id;
+  }
+  async findAgentDraft(actorId: string, email: string, messageId: string) {
+    if (!this.draftOnly) throw new Error("Agent drafts require separate authorization.");
+    const mailbox = { id: this.draftKey(actorId, email) };
+    const query = new URLSearchParams({ q: `rfc822msgid:${messageId.slice(1, -1)}`, maxResults: "10" });
+    const list = await this.request(mailbox, `drafts?${query}`);
+    if (list.nextPageToken) return undefined;
+    const matches: string[] = [];
+    for (const row of list.drafts || []) {
+      if (typeof row.id !== "string" || !/^[\w-]+$/.test(row.id)) continue;
+      const draft = await this.request(mailbox, `drafts/${row.id}`);
+      if (draft.message?.payload?.headers?.some((h: { name: string; value: string }) =>
+        h.name.toLowerCase() === "message-id" && h.value === messageId)) matches.push(row.id);
+    }
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   async send(mailbox: Mailbox, action: OutreachAction, replyTo?: string, confirm?: () => Promise<void>) {
     const result = await this.request(mailbox, "messages/send", { raw: rawMessage(mailbox, action, replyTo),
       ...(action.providerThreadId ? { threadId: action.providerThreadId } : {}) }, confirm);
     if (!result.id || !result.threadId) throw new Error("Gmail returned no message/thread confirmation. Inspect Gmail before resolving this attempt.");
     return { id: String(result.id), threadId: String(result.threadId) };
+  }
+  async sendRecoveryCode(mailbox: Mailbox, recipient: string, code: string, confirm: () => Promise<void>) {
+    const result = await this.request(mailbox, "messages/send", { raw: rawMessage(mailbox, {
+      recipient, subject: recoverySubject,
+      body: `Enter this code in Forgot password on your BREKTRA sign-in screen.\n\n${code}\n\nIt expires in 15 minutes and can be used once. If you did not request a reset, you can ignore this email.`,
+      messageId: `<brektra-recovery-${randomBytes(16).toString("hex")}@${mailbox.email.split("@")[1]}>`,
+    }) }, confirm);
+    if (!result.id) throw new Error("Gmail did not confirm the recovery email.");
   }
   async messages(mailbox: Mailbox, emails: string[], threadIds: string[]): Promise<MailMessage[]> {
     const ids = new Set(threadIds);
@@ -157,7 +200,10 @@ export class Gmail implements MailProvider {
     const result: MailMessage[] = [];
     for (const threadId of ids) {
       const thread = await this.request(mailbox, `threads/${encodeURIComponent(threadId)}?format=full`);
-      for (const message of thread.messages || []) result.push(decodeMessage(message));
+      const messages: MailMessage[] = (thread.messages || []).map(decodeMessage);
+      // A tracked CRM contact can also be a team member. Keep reset codes and replies out of the shared inbox.
+      if (messages.some(message => message.messageId.startsWith("<brektra-recovery-") || message.subject === recoverySubject)) continue;
+      result.push(...messages);
     }
     return result;
   }

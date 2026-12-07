@@ -47,6 +47,8 @@ test("authenticated workspace protects API data and enforces team roles/invitati
     assert.equal((await request("/accounts","POST",{name:"Forbidden",dailyBudget:10},viewer.cookie)).status,403);
     assert.equal((await request("/gmail/config","GET",undefined,viewer.cookie)).status,403);
     assert.equal((await request("/leads/anything/enrich","POST",{website:"https://example.com"},viewer.cookie)).status,403);
+    assert.equal((await request("/leads/anything/tags","PATCH",{tags:["Warm"]},viewer.cookie)).status,403);
+    assert.equal((await request("/browser-automation","GET",undefined,viewer.cookie)).status,403);
     assert.equal((await request("/drafts/demo-draft","PUT",{text:"Cannot approve this text",status:"approved"},viewer.cookie)).status,403);
     assert.equal((await request("/team/invitations","POST",{name:"Other",email:"other@example.invalid",role:"admin"},viewer.cookie)).status,403);
     const viewerId=viewed.body.auth.user.id;

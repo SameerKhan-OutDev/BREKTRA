@@ -1,6 +1,6 @@
 # Hosted workspace, Gmail and feature setup
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2). See [version history](../CHANGELOG.md).
+Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
 
 25 October 2026 (Asia/Karachi). The server bundle implements a single shared workspace for teammates using separate browsers. Hosting, DNS, HTTPS, Google consent and intended-recipient tests have not been provisioned automatically. The Windows portable app runs on the host PC, supports trusted LAN browser access, and uses sample data by default.
 
@@ -12,6 +12,7 @@ Current release: **0.12.3** (major 0 · update 12 · patch 2). See [version hist
 | Gmail outreach | OAuth state/PKCE, protected refresh tokens, sending switch, shared mailbox budget, plain-text MIME send, provider acceptance and uncertain-result reconciliation | Requires your Google OAuth client, enabled Gmail API, consent and a persistent Sheets workspace. No recipient-delivery/open tracking is claimed. |
 | Inbox | Tracked conversations, deduplicated messages, text-only view, unread/done, assignment and reviewed replies | Initial adapter supports 100 tracked contacts/conversations and at most 500 search matches per contact batch. Incomplete sync stops sending; it never skips pages and assumes there was no reply. |
 | Enrichment | Explicit company-page metadata/email evidence and email-domain MX lookup, provenance and accept/reject | Public HTTPS IPv4 websites only. No personal-email guessing, personal-profile enrichment, paid databases or deliverability verification. |
+| Public prospect search | Searches public results, evaluates each criterion with Ollama, and stages reviewed candidates for Sheets | Set `BREKTRA_SEARXNG_URL` for a private instance with JSON results enabled, or set `BREKTRA_BRAVE_SEARCH_KEY`. Set `BREKTRA_PUBLIC_SEARCH=0` to disable search. See [search setup](LOCAL_SETUP.md#public-prospect-search). |
 | Teams | Separate password logins, expiring one-use invitations, owner/admin/operator/reviewer/viewer roles, protected API access, session revocation, audit actors | One shared server/process and one Sheets workspace. Not a multi-tenant SaaS or horizontally scaled deployment. |
 
 ## Local walkthrough
@@ -73,6 +74,10 @@ An owner/admin creates a 24-hour one-use invitation link in Settings. No invitat
 - Viewer: read-only API and UI.
 
 Role/member changes revoke that member's existing sessions. Password changes revoke all their sessions. An outstanding action approved by someone who no longer has review permission cannot dispatch. Draft version checks prevent stale browser edits from overwriting a teammate's changes. Authentication/invitations/sessions are not added to portable packages.
+
+In **Settings → Gmail & email outreach → Password recovery email**, the workspace owner can select a connected Gmail mailbox. Use a mailbox whose sent mail is accessible only to trusted recovery operators. Teammates choose **Forgot password?** and request a code using their registered email address. Recovery email is independent of the mailbox's outreach sending switch.
+
+An authorized administrator can open an eligible member in **Team → Password recovery**, confirm their own password, then give the member the one-time code privately. The member enters it under **Forgot password? → I have a reset code**. Codes expire after 15 minutes or on server restart. A successful reset revokes the member's existing sessions. Owners can issue codes for administrators. Owner accounts use email recovery or the server operator procedure below.
 
 For lost owner access, the server operator can stop the server, set the exact active owner's email and a new password in the private environment, set `BREKTRA_RESET_OWNER_PASSWORD=1`, start once, then remove the recovery flag/password and restart. This is an explicit operator recovery action and records an audit event. It does not bypass the last-owner rule or invent a new owner in an existing workspace. Restore encrypted infrastructure and the matching key from backup if either is lost; the app never silently overwrites unreadable private storage.
 

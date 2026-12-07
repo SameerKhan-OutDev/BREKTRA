@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update BREKTRA on Windows</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.55 "Segoe UI", system-ui, sans-serif; color: #edf7f4; background: #0b1515; }
+  body { margin: 0; }
+  main { max-width: 48rem; margin: auto; padding: clamp(1.25rem, 5vw, 3.5rem); }
+  header { margin-bottom: 2rem; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: 0 0 .6rem; }
+  h2 { font-size: 1.15rem; margin: 0; }
+  p { margin: .5rem 0 1rem; color: #bdd1cd; }
+  strong { color: #edf7f4; }
+  ol { padding-left: 1.55rem; }
+  li { padding-left: .5rem; margin-bottom: 1.8rem; }
+  li::marker { color: #85e3c3; font-weight: 700; }
+  svg { display: block; width: 100%; height: auto; max-width: 36rem; border: 1px solid #355451; border-radius: .75rem; background: #142323; }
+  svg text { font: 14px "Segoe UI", system-ui, sans-serif; fill: #edf7f4; }
+  svg .muted { fill: #b4cbc5; }
+  svg .mint { fill: #91ebcb; font-weight: 600; }
+  svg .small { font-size: 12px; }
+  aside { background: #142323; border: 1px solid #355451; border-radius: .75rem; padding: 1rem 1.25rem; }
+  aside p:last-child { margin-bottom: 0; }
+</style>
+<main>
+  <header>
+    <h1>Update BREKTRA on Windows</h1>
+    <p>Use the update launcher on the computer and Windows profile that already run your workspace.</p>
+  </header>
+  <ol>
+    <li>
+      <h2>Extract the new ZIP to a separate folder</h2>
+      <p>In File Explorer, right-click <strong>BREKTRA-Windows-x64.zip</strong> and choose <strong>Extract All…</strong>. Choose a new folder beside your existing installation, then open the extracted <strong>BREKTRA</strong> folder.</p>
+      <svg viewBox="0 0 460 138" role="img" aria-label="File Explorer with Extract All highlighted for the BREKTRA Windows ZIP">
+        <rect width="460" height="33" fill="#203230"/>
+        <text x="15" y="22">File Explorer</text>
+        <path d="M17 53h10l4 4h13v15H17z" fill="#e5bf76"/>
+        <text x="54" y="68">BREKTRA-Windows-x64.zip</text>
+        <rect x="231" y="75" width="206" height="49" rx="7" fill="#213a36" stroke="#76c9ae"/>
+        <text x="246" y="105" class="mint">Extract All…</text>
+      </svg>
+    </li>
+    <li>
+      <h2>Open the update launcher</h2>
+      <p>Double-click <strong>UPDATE BREKTRA</strong> in the newly extracted folder. If Windows displays file extensions, the name ends in <strong>.cmd</strong>.</p>
+      <svg viewBox="0 0 460 142" role="img" aria-label="Extracted BREKTRA folder with the UPDATE BREKTRA command file selected">
+        <rect width="460" height="33" fill="#203230"/>
+        <text x="15" y="22">File Explorer</text>
+        <text x="15" y="55" class="muted small">New update folder › BREKTRA</text>
+        <text x="28" y="82" class="muted">START BREKTRA.cmd</text>
+        <rect x="15" y="93" width="430" height="34" rx="5" fill="#233f39" stroke="#76c9ae"/>
+        <text x="28" y="115" class="mint">UPDATE BREKTRA.cmd</text>
+        <text x="349" y="115" class="muted small">Double-click</text>
+      </svg>
+    </li>
+    <li>
+      <h2>Select your existing folder if asked</h2>
+      <p>If the updater cannot locate an older installation, select the existing folder containing <strong>START BREKTRA</strong> and click <strong>OK</strong>. The updater stops BREKTRA, checks the stored workspace, and replaces the bundled app files.</p>
+      <svg viewBox="0 0 460 153" role="img" aria-label="Windows folder picker with the existing BREKTRA folder selected and an OK button">
+        <rect width="460" height="33" fill="#203230"/>
+        <text x="15" y="22">Browse For Folder</text>
+        <text x="15" y="55" class="muted small">Select the existing BREKTRA folder</text>
+        <rect x="15" y="67" width="430" height="34" rx="5" fill="#233f39" stroke="#76c9ae"/>
+        <path d="M28 75h10l4 4h13v13H28z" fill="#e5bf76"/>
+        <text x="65" y="89" class="mint">BREKTRA</text>
+        <rect x="355" y="112" width="90" height="28" rx="5" fill="#23453a" stroke="#76c9ae"/>
+        <text x="389" y="131" class="mint">OK</text>
+      </svg>
+    </li>
+    <li>
+      <h2>Sign in to your existing workspace</h2>
+      <p>When BREKTRA opens in your browser, sign in with the username or email and password you already use. Continue using your original shortcut for future launches.</p>
+      <svg viewBox="0 0 460 169" role="img" aria-label="BREKTRA sign-in page with username or email and password fields">
+        <rect width="460" height="33" fill="#203230"/>
+        <text x="15" y="22" class="muted small">127.0.0.1:4310 · default address</text>
+        <text x="26" y="60" class="mint">Sign in to BREKTRA</text>
+        <rect x="26" y="73" width="408" height="25" rx="4" fill="#101d1c" stroke="#385653"/>
+        <text x="36" y="90" class="muted small">Username or email</text>
+        <rect x="26" y="104" width="408" height="25" rx="4" fill="#101d1c" stroke="#385653"/>
+        <text x="36" y="121" class="muted small">Password</text>
+        <rect x="26" y="136" width="108" height="24" rx="5" fill="#23453a" stroke="#76c9ae"/>
+        <text x="55" y="152" class="mint small">Sign in</text>
+      </svg>
+    </li>
+  </ol>
+  <aside>
+    <h2>If the update stops</h2>
+    <p>If it was interrupted, reopen <strong>UPDATE BREKTRA</strong> from the same extracted ZIP to recover the app files and retry. If BREKTRA cannot validate the workspace, keep the existing installation and ask the host to check the workspace connection or restore the matching private backup.</p>
+  </aside>
+</main>
+</html>

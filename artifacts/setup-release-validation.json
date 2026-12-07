@@ -1,0 +1,14 @@
+{
+  "version": "0.12.0",
+  "windowsBuild": 26300,
+  "archive": "D:\\BREKTRA\\release\\BREKTRA-Windows-x64.zip",
+  "sha256": "7252A5AFA018EE643E3DD0179BD958DFE59A90FF56151D3F07766FFDF538738E",
+  "existingTestsPassed": 116,
+  "portableFilesAllowlisted": 32,
+  "serverFilesAllowlisted": 20,
+  "setupVerifier": "Passed async worker, mock model download/reuse/failure/cancel/retry, real packaged account setup, encrypted model persistence, invalid key/stale connection rejection, reuse and restart",
+  "ui": "Native Obsidian Mint wizard opens",
+  "realOllama": "qwen3:4b installed and service responding",
+  "externalLimits": "No fresh Ollama installation/download or real Google authorization/activation performed",
+  "rollback": "release/previous-0.11.1"
+}

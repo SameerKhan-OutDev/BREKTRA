@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Copy, KeyRound, LockKeyhole, Mail, MessageSquare, Plus, Search, Send, ShieldCheck, Trash2, UserCheck, UserPlus, Users, X } from "lucide-react";
 import type { Workspace } from "../shared/types";
-import type { Member, TeamRole } from "../shared/outreach";
+import { canIssueRecovery, type Member, type TeamRole } from "../shared/outreach";
 import { featureApi as api, usePermission, type Action } from "./access";
 import { usernameHelp, usernamePattern } from "../shared/username";
 import { initials } from "./identity";
@@ -94,6 +94,7 @@ export function Team({ workspace, action, busy }: { workspace: Workspace; action
           <div className="team-profile-facts"><span><Mail size={13} />{member.email}</span>{member.username && <span>@{member.username}</span>}<span>Joined {joined(member.createdAt)}</span></div>
           {canManage && <details className="team-access" key={member.id}><summary><ShieldCheck size={15} /><span>Manage access</span>{member.pendingApproval && <span className="team-access-attention">Approval needed</span>}<ChevronDown size={15} /></summary><div className="team-access-body"><p>{member.pendingApproval ? "Review this registration, choose a role, then approve access." : "Role changes sign this teammate out so their next session uses the new permissions."}</p><div className="team-access-controls"><label className="field"><span>Workspace role</span><select aria-label={`Role for ${member.name}`} value={roleDraft} disabled={busy || member.status === "invited"} onChange={e => setRoleDraft(e.target.value as TeamRole)}>{roles.map(r => <option key={r} value={r}>{roleLabels[r]}</option>)}</select></label><button className="button" disabled={busy || member.status === "invited" || roleDraft === member.role} onClick={() => void action(() => api(`/team/members/${member.id}`, "PATCH", { role: roleDraft, status: member.status }), "Role updated. Member must sign in again.")}><Check size={15} />Save role</button>{member.status !== "invited" && member.id !== me?.id && <button className={`button ${member.status === "active" ? "" : "primary"}`} disabled={busy} onClick={() => void action(() => api(`/team/members/${member.id}`, "PATCH", { role: roleDraft, status: member.status === "active" ? "disabled" : "active" }), "Member access updated.")}><UserCheck size={15} />{member.pendingApproval ? "Approve member" : member.status === "active" ? "Disable access" : "Enable access"}</button>}</div>
             {member.id !== me?.id && <div className="team-remove"><button className="text-button danger-text" disabled={busy} onClick={() => setDeleting(!deleting)}><Trash2 size={14} />Remove from team</button>{deleting && <div className="team-delete-confirm" role="group" aria-label={`Confirm removal of ${member.name}`}><strong>Remove {member.name}?</strong><p>They will lose access immediately. Historical records are retained.</p><div><button className="button" disabled={busy} onClick={() => setDeleting(false)}>Keep member</button><button className="button danger-text" disabled={busy} onClick={() => void action(async () => { await api(`/team/members/${member.id}`, "DELETE"); setDeleting(false); setSelected(""); }, "Member removed.")}><Trash2 size={15} />Confirm removal</button></div></div>}</div>}
+            {auth?.required && me && canIssueRecovery(me, member) && <MemberRecovery member={member} />}
           </div></details>}
           {member.id === me?.id ? <div className="team-chat-empty"><span className="team-empty-symbol"><Users size={30} /></span><h3>This is your place in the team.</h3><p>Select someone from the directory to start a private conversation.</p></div> : <>
             <div className="team-conversation-label"><MessageSquare size={14} /><strong>Conversation</strong><span><LockKeyhole size={12} />Only you and {member.name.split(" ")[0]}</span></div>
@@ -111,4 +112,43 @@ export function Team({ workspace, action, busy }: { workspace: Workspace; action
     <section className="panel team-security"><div className="team-security-body"><div><h3>Your username</h3><p>Sign in with your username or email. {usernameHelp}</p><p>Current: {me?.username ? `@${me.username}` : "Email sign-in only — choose a username below."}</p></div><form onSubmit={e => { e.preventDefault(); void action(async () => { await api("/team/username", "PATCH", {username, current: usernamePassword}); setUsernamePassword(""); }, "Username updated."); }}><label className="field"><span>Username</span><input required minLength={3} maxLength={30} pattern={usernamePattern.source} title={usernameHelp} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={e => setUsername(e.target.value)} /></label><label className="field"><span>Current password</span><input required type="password" autoComplete="current-password" maxLength={200} value={usernamePassword} onChange={e => setUsernamePassword(e.target.value)} /></label><button className="button" disabled={busy || username.trim().toLowerCase() === me?.username}>Save username</button></form></div></section>
     <details className="panel team-security"><summary><span className="team-section-icon"><KeyRound size={20} /></span><span><strong>Your account security</strong><small>Keep your password up to date.</small></span><ChevronDown size={17} /></summary><div className="team-security-body"><div><h3>A fresh password, a safer workspace.</h3><p>Use at least 12 characters. Updating your password signs you out on every device.</p></div><form onSubmit={e => { e.preventDefault(); void action(async () => { await api("/team/password", "POST", { current: oldPassword, next: newPassword }); window.dispatchEvent(new Event("brektra-signin")); }); }}><label className="field"><span>Current password</span><input type="password" autoComplete="current-password" required value={oldPassword} onChange={e => setOldPassword(e.target.value)} /></label><label className="field"><span>New password</span><input type="password" placeholder="At least 12 characters" autoComplete="new-password" required minLength={12} maxLength={200} value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label><button className="button" disabled={busy}><KeyRound size={15} />Update password & sign out</button></form></div></details>
   </div>;
+}
+
+function MemberRecovery({ member }: { member: Member }) {
+  const [password, setPassword] = useState(""), [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [status, setStatus] = useState("");
+  const panel = useRef<HTMLDetailsElement>(null);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault(); setBusy(true); setError(""); setStatus("");
+    try {
+      const result = await api<{ code: string }>(`/team/members/${member.id}/recovery-code`, "POST", { password });
+      if (panel.current?.open) setCode(result.code);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not create a reset code."); }
+    finally { setBusy(false); setPassword(""); }
+  };
+  useEffect(() => {
+    if (!code) return;
+    const timer = window.setTimeout(() => { setCode(""); setStatus("Code expired. Create a new one if needed."); }, 15 * 60_000);
+    return () => window.clearTimeout(timer);
+  }, [code]);
+  return <details ref={panel} className="team-recovery" onToggle={event => {
+    if (!event.currentTarget.open) { setCode(""); setPassword(""); setStatus(""); setError(""); }
+  }}>
+    <summary><KeyRound size={15} /> Password recovery</summary>
+    <p>Verify this teammate’s identity before sharing a reset code with them privately. It expires in 15 minutes.</p>
+    <form onSubmit={event => void submit(event)}>
+      <label className="field"><span>Your current password</span><input required type="password" autoComplete="current-password" maxLength={200} value={password} onChange={event => setPassword(event.target.value)} /></label>
+      <button className="button" disabled={busy}>{busy ? "Creating…" : "Create reset code"}</button>
+    </form>
+    {error && <p className="feature-error" role="alert">{error}</p>}
+    {code && <div className="team-recovery-result">
+      <p>Ask {member.name} to select <strong>Forgot password?</strong> on the sign-in screen and paste this code.</p>
+      <div className="team-copy-row"><input aria-label="Teammate reset code" readOnly value={code} onFocus={event => event.target.select()} />
+        <button type="button" className="button" onClick={() => void (async () => {
+          try { await navigator.clipboard.writeText(code); setStatus("Code copied."); }
+          catch { setStatus("Select the code and copy it manually."); }
+        })()}><Copy size={15} /> Copy code</button></div>
+    </div>}
+    {status && <p role="status">{status}</p>}
+  </details>;
 }

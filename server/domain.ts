@@ -5,11 +5,15 @@ export const id = () => randomUUID();
 export const now = () => new Date().toISOString();
 export function emptyState(): State {
   return {
+    agentRuns: [],
     companies: [], companyMemberships: [], companyMigrations: [],
     accounts: [],
     sources: [],
     leads: [],
     campaigns: [],
+    icpProfiles: [],
+    discoveryLists: [],
+    discoveryEntries: [],
     jobs: [],
     drafts: [],
     activity: [],
@@ -27,15 +31,14 @@ export function profileUrl(value: string): string {
   } catch {
     throw new Error("Use a full LinkedIn profile URL.");
   }
+  const profile = /^\/in\/([^/]+)(?:\/[A-Za-z]{2}(?:-[A-Za-z]{2})?)?\/?$/.exec(url.pathname);
   if (
     !["https:", "http:"].includes(url.protocol) ||
-    !["linkedin.com", "www.linkedin.com"].includes(
-      url.hostname.toLowerCase(),
-    ) ||
-    !/^\/in\/[^/]+\/?$/.test(url.pathname)
+    !/^(?:(?:www|[a-z]{2})\.)?linkedin\.com$/.test(url.hostname) ||
+    !profile
   )
     throw new Error("Expected a linkedin.com/in/ profile URL.");
-  return `https://www.linkedin.com${url.pathname.replace(/\/$/, "").toLowerCase()}`;
+  return `https://www.linkedin.com/in/${profile[1].toLowerCase()}`;
 }
 export const leadId = (accountId: string, url: string) =>
   createHash("sha256")
@@ -118,6 +121,7 @@ export function eligible(
   return true;
 }
 export function queueCampaign(state: State, campaign: Campaign, retryFailed = true) {
+  if (campaign.browserOnly) return 0;
   if (state.sequences.some((s) => s.campaignId === campaign.id && s.enabled)) return 0;
   const demo =
     state.accounts.find((a) => a.id === campaign.accountId)?.status === "demo";

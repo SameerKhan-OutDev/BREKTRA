@@ -1,0 +1,36 @@
+.brand-button {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.brand-mark { display: inline-block; flex: none; }
+.loading-screen .brand-button { justify-self: center; }
+.brand-arrow { display: inline-block; transform-origin: 45% 55%; pointer-events: none; }
+.tiny-brand .brand-arrow { margin-left: 1px; }
+.brand-motion:focus-visible { outline: 2px solid var(--theme-accent, #269d7d); outline-offset: 4px; }
+.brand-motion[data-launched] .brand-arrow { animation: brand-launch .54s cubic-bezier(.3,.05,.6,1) both; }
+@media (hover: hover) {
+  .brand-motion:hover:not([data-launched]) .brand-arrow { animation: brand-orbit 1.55s ease-in-out infinite; }
+}
+@keyframes brand-orbit {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(1px, -2px) rotate(10deg); }
+  50% { transform: translate(3px, 0) rotate(0); }
+  75% { transform: translate(1px, 2px) rotate(-10deg); }
+}
+@keyframes brand-launch {
+  0% { transform: translate(0, 0); opacity: 1; }
+  18% { transform: translate(-2px, 2px) scale(.84); }
+  60% { opacity: 1; }
+  100% { transform: translate(43px, -43px) scale(.7); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-motion:hover:not([data-launched]) .brand-arrow, .brand-motion[data-launched] .brand-arrow { animation: none; }
+  .brand-motion[data-launched] .brand-arrow { opacity: 0; }
+}

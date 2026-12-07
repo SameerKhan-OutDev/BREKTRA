@@ -8,6 +8,7 @@ import { Sheets, collections, quoteTab } from "../server/sheets.ts";
 import { emptyState, now } from "../server/domain.ts";
 import { demoState } from "../server/seed.ts";
 import { Store } from "../server/store.ts";
+import { assignDiscoveryList } from "../server/discovery.ts";
 import { encodeRecord } from "../server/schema.ts";
 import { prepareCompanyMigration, companyFingerprint, previewCompanyMigration } from "../server/company.ts";
 
@@ -111,6 +112,36 @@ test("Sheets persistence safety", async (t) => {
       const before = writes.length;
       await assert.rejects(adapter.save(restored), /duplicate team usernames/);
       assert.equal(writes.length, before);
+    });
+    await t.test("discovery lists persist without accounts and assign new leads without duplicate outreach records", async () => {
+      reset();
+      const adapter = new Sheets(credentials, "control-test"), state = emptyState();
+      await adapter.initialize();
+      const criteria = { role: "Director", sector: "", geography: "", companySize: "", buyingSignal: "", exclusions: "" };
+      state.discoveryLists.push({ id: "test-list", name: "Directors", createdAt: now(),
+        input: { criteria, urls: ["https://example.com/team"], useIndex: false, includeLinkedIn: false } });
+      const candidate = { listId: "test-list", title: "Director", company: "Example Co", profileUrl: "",
+        fit: "match" as const, evidence: [{ url: "https://example.com/team", title: "Team", excerpt: "Jane Example, Director" }],
+        checks: [], observedAt: now() };
+      state.discoveryEntries.push({ ...candidate, id: "candidate", name: "Jane Example", email: "jane.example@example.com" },
+        { ...candidate, id: "missing-contact", name: "Alex Example", email: "" });
+      await adapter.save(state);
+      const reopened = new Sheets(credentials, "control-test");
+      const saved = await reopened.initialize();
+      assert.equal(saved.discoveryLists[0].input.criteria.role, "Director");
+      assert.equal(saved.discoveryEntries.length, 2);
+      assert.equal(saved.accounts.length, 0);
+      saved.accounts.push({ id: "real", name: "Example team", initials: "E", role: "", dailyBudget: 10, status: "not_connected" });
+      const selected = ["candidate", "missing-contact"];
+      assert.deepEqual(assignDiscoveryList(saved, "test-list", "real", "local-owner", selected), { imported: 1, skipped: 1 });
+      assert.deepEqual(assignDiscoveryList(saved, "test-list", "real", "local-owner", selected), { imported: 0, skipped: 2 });
+      await reopened.save(saved);
+      const restored = await new Sheets(credentials, "control-test").initialize();
+      assert.equal(restored.sources[0].name, "Directors");
+      assert.equal(restored.leads[0].outreachApproval, "pending");
+      assert.equal(restored.leads[0].relationship, "unknown");
+      assert.equal(restored.jobs.length, 0);
+      assert.equal(restored.outreachActions.length, 0);
     });
     await t.test("legacy records migrate without losing context and unknown versions fail before a write", async () => {
       reset();

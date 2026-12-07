@@ -6,7 +6,7 @@ import type { Secrets } from "./private-store.ts";
 import type { AuthStatus, Member, Permission, TeamRole } from "../shared/outreach.ts";
 import { permits } from "../shared/outreach.ts";
 import { z } from "zod";
-import { outreachShape, usernameSchema } from "./outreach-schema.ts";
+import { outreachShape, preserveTeamRecordFields, usernameSchema } from "./outreach-schema.ts";
 import { loopbackPeer } from "./network.ts";
 import { id, log, now } from "./domain.ts";
 const scrypt = promisify(derive);
@@ -15,6 +15,10 @@ export function cookieValue(req: Request, name: string) {
   return (req.headers.cookie || "").split(";").map((v) => v.trim()).find((v) => v.startsWith(`${name}=`))?.slice(name.length + 1) || "";
 }
 interface PasswordRecord { salt: string; hash: string }
+const localIdentitiesSchema = z.looseObject({ version: z.literal(1),
+  members: z.array(outreachShape.members.element.loose()),
+  invitations: z.array(outreachShape.invitations.element.loose()),
+});
 export async function passwordHash(password: string): Promise<PasswordRecord> {
   if (password.length < 12 || password.length > 200) throw new Error("Use a password between 12 and 200 characters.");
   const salt = randomBytes(16).toString("hex"), hash = await scrypt(password, salt, 64) as Buffer;
@@ -29,24 +33,32 @@ export class TeamAuth {
   private sessions = new Map<string, { memberId: string; expiresAt: number }>();
   private attempts = new Map<string, { count: number; resetAt: number }>();
   private accepting = new Set<string>();
+  private resettingPasswords = new Set<string>();
+  private passwordRevisions = new Map<string, number>();
   constructor(private store: Store, private secrets: Secrets, readonly hosted: boolean, readonly required: boolean) {}
+  async readLocalIdentities() {
+    const saved = await this.secrets.get<unknown>("team.local-identities");
+    return saved === undefined ? undefined : localIdentitiesSchema.parse(saved);
+  }
   async bootstrap(email: string, password: string, name = "Workspace owner", resetOwner = false) {
-    if (!this.required) return;
+    if (!this.required || (this.store.sheets && this.store.syncError)) return;
     // Authentication infrastructure only. Sheets teams are always authoritative.
     if (!this.store.sheets) {
-      const schema = z.object({ version: z.literal(1), members: outreachShape.members, invitations: outreachShape.invitations });
-      const saved = await this.secrets.get<unknown>("team.local-identities");
-      if (saved !== undefined) {
-        const identities = schema.parse(saved); // Corruption must fail closed, never offer a new owner.
+      const identities = await this.readLocalIdentities();
+      if (identities !== undefined) {
         if (this.store.state.members.length) throw new Error("Cannot restore local accounts over an existing team.");
-        this.store.state.members = identities.members;
-        this.store.state.invitations = identities.invitations;
+        this.store.state.members = outreachShape.members.parse(identities.members);
+        this.store.state.invitations = outreachShape.invitations.parse(identities.invitations);
       }
       this.store.beforeDemoCommit = async candidate => {
         if (JSON.stringify(candidate.members) === JSON.stringify(this.store.state.members) &&
             JSON.stringify(candidate.invitations) === JSON.stringify(this.store.state.invitations)) return;
-        await this.secrets.set("team.local-identities", schema.parse({ version: 1, members: candidate.members,
-          invitations: candidate.invitations.map(({ companyId: _companyId, ...invitation }) => invitation) }));
+        const previousMembers = new Map(identities?.members.map(member => [member.id, member]));
+        const previousInvitations = new Map(identities?.invitations.map(invitation => [invitation.id, invitation]));
+        const members = candidate.members.map(member => preserveTeamRecordFields("members", member, previousMembers.get(member.id)));
+        const invitations = candidate.invitations.map(({ companyId: _companyId, ...invitation }) =>
+          preserveTeamRecordFields("invitations", invitation, previousInvitations.get(invitation.id)));
+        await this.secrets.set("team.local-identities", localIdentitiesSchema.parse({ ...identities, version: 1, members, invitations }));
       };
     }
     if (!this.store.state.members.length) {
@@ -117,7 +129,9 @@ export class TeamAuth {
       user: { id: "local-owner", name: "Local owner", email: "", role: "owner" } };
     const key = digest(cookieValue(req, "brektra_session")), session = this.sessions.get(key);
     const member = session && session.expiresAt > Date.now() ? this.store.state.members.find((m) => m.id === session.memberId && m.status === "active") : undefined;
-    return { required: true, authenticated: !!member, hosted: this.hosted, setupRequired: !this.store.state.members.length, canSetup: !this.hosted && loopbackPeer(req.socket.remoteAddress), demo: !this.store.sheets,
+    const workspaceUnavailable = Boolean(this.store.sheets && this.store.syncError && !this.store.state.members.length);
+    return { required: true, authenticated: !!member, hosted: this.hosted, workspaceUnavailable,
+      setupRequired: !workspaceUnavailable && !this.store.state.members.length, canSetup: !this.hosted && loopbackPeer(req.socket.remoteAddress), demo: !this.store.sheets,
       user: member ? { id: member.id, name: member.name, email: member.email, username: member.username, role: member.role } : null };
   }
   require(req: Request, permission?: Permission) {
@@ -132,7 +146,29 @@ export class TeamAuth {
     const session = this.sessions.get(grant);
     return !!session && session.memberId === actorId && session.expiresAt > Date.now() && this.store.state.members.some(m => m.id === actorId && m.status === "active" && !m.deletedAt);
   }
+  passwordRevision(memberId: string) { return this.passwordRevisions.get(memberId) ?? 0; }
+  async verifyCurrentPassword(memberId: string, password: string) {
+    if (!await matches(password, await this.secrets.get<PasswordRecord>(`team.password.${memberId}`))) throw new Error("Your current password is incorrect.");
+  }
+  private async replacePassword(memberId: string, password: string, authorize: () => void | Promise<void>) {
+    if (this.resettingPasswords.has(memberId)) throw new Error("A password update is already in progress. Try again in a moment.");
+    this.resettingPasswords.add(memberId);
+    try {
+      const record = await passwordHash(password);
+      await authorize();
+      await this.secrets.set(`team.password.${memberId}`, record);
+      this.passwordRevisions.set(memberId, this.passwordRevision(memberId) + 1);
+      for (const [key, session] of this.sessions) if (session.memberId === memberId) this.sessions.delete(key);
+    } finally { this.resettingPasswords.delete(memberId); }
+  }
+  resetPassword(memberId: string, password: string, stillValid: () => boolean) {
+    return this.replacePassword(memberId, password, () => {
+      if (!stillValid()) throw new Error("This reset code is invalid or expired. Request a new code.");
+    });
+  }
   async login(identifier: string, password: string, remote: string) {
+    if (this.store.sheets && this.store.syncError && !this.store.state.members.length)
+      throw Object.assign(new Error("This workspace could not load its accounts. Ask the host to check the workspace connection before signing in."), { status: 503 });
     const address = identifier.trim().toLowerCase();
     const member = this.store.state.members.find(m => (m.email.toLowerCase() === address || m.username?.toLowerCase() === address) && m.status === "active" && !m.deletedAt);
     const key = `${remote}:${member?.id || address}`;
@@ -143,8 +179,9 @@ export class TeamAuth {
     const attempt = this.attempts.get(key) || { count: 0, resetAt: Date.now() + 900000 };
     if (attempt.count >= 8) throw Object.assign(new Error("Too many sign-in attempts. Wait 15 minutes."), { status: 429 });
     attempt.count++; this.attempts.set(key, attempt);
+    const revision = member && this.passwordRevision(member.id);
     const record = member ? await this.secrets.get<PasswordRecord>(`team.password.${member.id}`) : undefined;
-    if (!await matches(password, record) || !member) throw Object.assign(new Error("Username/email or password is incorrect. If you registered before, use the same installation. Accounts already cleared by older versions must be registered again; pending or disabled accounts need administrator approval."), { status: 401 });
+    if (!await matches(password, record) || !member || this.resettingPasswords.has(member.id) || revision !== this.passwordRevision(member.id)) throw Object.assign(new Error("Username/email or password is incorrect. Confirm you opened your usual BREKTRA workspace. Use Forgot password? to recover an existing account."), { status: 401 });
     this.attempts.delete(key);
     for (const [key, value] of this.sessions) if (value.expiresAt < Date.now()) this.sessions.delete(key);
     const token = randomBytes(32).toString("base64url");
@@ -204,9 +241,7 @@ export class TeamAuth {
     });
   }
   async changePassword(memberId: string, previous: string, next: string) {
-    if (!await matches(previous, await this.secrets.get<PasswordRecord>(`team.password.${memberId}`))) throw new Error("Your current password is incorrect.");
-    await this.secrets.set(`team.password.${memberId}`, await passwordHash(next));
-    for (const [key, session] of this.sessions) if (session.memberId === memberId) this.sessions.delete(key);
+    await this.replacePassword(memberId, next, () => this.verifyCurrentPassword(memberId, previous));
   }
   async update(memberId: string, input: {role: TeamRole; status: "active" | "disabled"}, actor: {id:string; role:TeamRole}) {
     await this.store.change((state) => {

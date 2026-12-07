@@ -1,0 +1,111 @@
+.linkedin-settings-card > .panel-header { flex-wrap: wrap; }
+.linkedin-settings-card .panel-header p { margin-top: 4px; line-height: 1.5; }
+.linkedin-settings-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.linkedin-settings-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.linkedin-settings-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--theme-accent);
+  background: var(--theme-accent-soft);
+}
+.linkedin-settings-body, .linkedin-settings-options, .linkedin-browser-fields { display: grid; gap: 14px; min-width: 0; }
+.linkedin-settings-body > :is(.note, .feature-error, .li-guide-invitation) { margin: 0; }
+.linkedin-settings-block {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  background: var(--theme-frame);
+}
+.linkedin-settings-block h3, .linkedin-settings-block legend { color: var(--theme-text); font-size: 13px; font-weight: 750; }
+.linkedin-settings-block legend { margin-bottom: 10px; }
+.linkedin-settings-block fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
+.linkedin-settings-block .field { margin: 0; }
+.linkedin-settings-toolbar, .linkedin-run-summary { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.linkedin-settings-toolbar > .field { flex: 1 1 250px; }
+.linkedin-settings-toolbar h3 + p { margin-top: 4px; }
+.linkedin-readiness, .linkedin-browser-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 10px; }
+.linkedin-readiness > div, .linkedin-browser-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+  background: var(--theme-surface);
+}
+.linkedin-readiness .linkedin-settings-icon, .linkedin-browser-mode .linkedin-settings-icon { width: 32px; height: 32px; border-radius: 9px; }
+.linkedin-settings-body strong { color: var(--theme-text); font-size: 13px; }
+.linkedin-readiness p, .linkedin-settings-account p, .linkedin-browser-mode small, .linkedin-run-summary p {
+  display: block;
+  margin-top: 4px;
+  color: var(--theme-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.linkedin-settings-list { display: grid; list-style: none; padding: 0; margin: 0; }
+.linkedin-settings-account { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-block: 12px; }
+.linkedin-settings-account:first-child { padding-top: 0; }
+.linkedin-settings-account:last-child { padding-bottom: 0; }
+.linkedin-settings-account + .linkedin-settings-account { border-top: 1px solid var(--theme-border); }
+.linkedin-settings-account > .linkedin-settings-heading { flex: 1 1 230px; }
+.linkedin-settings-options { gap: 8px; }
+.linkedin-settings-options > details { padding: 0; border-radius: 10px; }
+.linkedin-settings-options > details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: var(--theme-text);
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
+  transition: background-color 180ms ease;
+}
+.linkedin-settings-options > details > summary::-webkit-details-marker { display: none; }
+.linkedin-settings-options > details > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-right: 2px solid var(--theme-accent);
+  border-bottom: 2px solid var(--theme-accent);
+  transform: rotate(45deg);
+  transition: transform 180ms ease;
+}
+.linkedin-settings-options > details > summary:hover { background: var(--theme-raised); }
+.linkedin-settings-options > details[open] > summary::after { transform: rotate(225deg); }
+.linkedin-settings-options > details[open] > :not(summary) { margin: 10px 14px; animation: linkedin-settings-reveal 180ms ease-out both; }
+.linkedin-settings-options > details > ol { display: grid; gap: 8px; padding-left: 20px; font-size: 12px; line-height: 1.5; }
+.linkedin-settings-options .feature-code { overflow-wrap: anywhere; white-space: normal; }
+.linkedin-browser-mode { cursor: pointer; transition: background-color 180ms ease, border-color 180ms ease; }
+.linkedin-browser-mode:has(:checked) { background: var(--theme-accent-soft); border-color: var(--theme-accent); }
+.linkedin-browser-mode:hover:not(:has(:disabled)) { border-color: var(--theme-accent); }
+.linkedin-browser-mode:has(:disabled) { cursor: default; }
+.linkedin-browser-mode input { width: 15px; height: 15px; flex: none; accent-color: var(--theme-accent); }
+.linkedin-browser-mode:focus-within, .linkedin-settings-options summary:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+.linkedin-settings-saved { display: inline-flex; align-items: center; gap: 6px; color: var(--theme-success); font-size: 12px; }
+.linkedin-settings-reveal, .linkedin-settings-saved { animation: linkedin-settings-reveal 200ms ease-out both; }
+@keyframes linkedin-settings-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) {
+  .linkedin-settings-block { padding: 12px; }
+  .linkedin-settings-block .form-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .linkedin-settings-block .field :is(input, select) { width: 100%; min-width: 0; }
+  .linkedin-settings-card .li-guide-invitation > div:not(.feature-actions) { min-width: 0; }
+  .linkedin-settings-card .button { max-width: 100%; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .linkedin-settings-card *, .linkedin-settings-card *::after { animation: none !important; transition: none !important; }
+}

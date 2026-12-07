@@ -27,6 +27,8 @@ export function previewCompanyMigration(state: State): CompanyMigrationPreview {
   const blockers = [];
   if (state.companies.length) blockers.push("This workspace already has company ownership. Migration cannot run twice.");
   if (running) blockers.push("Wait for in-flight work to finish or recover it before migrating.");
+  if (state.agentRuns.some(run => ["queued", "running"].includes(run.status) || run.draft?.gmailStatus === "saving"))
+    blockers.push("Wait for agent research and draft writes to finish before migrating.");
   if (state.trainingExamples.some((e) => e.status === "generating")) blockers.push("Wait for AI generation to finish or recover it before migrating.");
   return {
     fingerprint: companyFingerprint(state), counts: Object.fromEntries(Object.entries(state).map(([k, rows]) => [k, rows.length])),

@@ -1,9 +1,129 @@
 # BREKTRA version history
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2).
+Current release: **0.11.0** (browser automation preview).
 
 Numbering uses `MAJOR.UPDATE.PATCH`. New working functionality increments UPDATE and resets PATCH; fixes, refinements, packaging, and documentation-only releases increment PATCH. Breaking releases or a deliberately validated stable milestone increment MAJOR. Major 0 is pre-release. See [working notes](docs/WORKING_NOTES.md) for the standing release rule.
 
+
+## 0.11.0 — 21 November 2026 — Lead Discovery
+
+- Turn saved ideal customer profiles into editable search filters and qualify batches from public search or selected public company pages with local Ollama.
+- Review source evidence, save or enrich named discovery lists in Sheets, and assign selected contacts for separate outreach review.
+- Choose a lead list when starting a browser profile run. Saving a default list is optional.
+
+## 0.10.0 — 21 November 2026 — Browser workspace and campaign profiles
+
+- Move LinkedIn Browser Automation into the sidebar. Choose a Lead campaign or a dedicated browser invitation profile, and see what is required to start the run.
+- Save and reuse ideal customer profiles from Campaigns, with optional company and offer defaults.
+- Hide pitch fields in requests mode and keep entered details available when switching back.
+
+## 0.9.1 — 12 November 2026 — Illustrated update guide
+
+- Include an offline update guide with written steps and SVG illustrations beside the Windows launchers.
+- Require future updates to verify that existing accounts, workspace data, and setup progress carry forward.
+
+## 0.9.0 — 12 November 2026 — Portable updates and account continuity
+
+- Add **UPDATE BREKTRA** to the Windows ZIP. It finds the existing installation on this Windows profile, checks workspace compatibility, and replaces the bundled app files in place.
+- Open the configured workspace from newly extracted Windows builds. Keep existing account IDs, password hashes, provider settings, and the prior application files.
+- Save LinkedIn and Public Web Search walkthrough progress per account and import existing browser progress when available.
+- Add show/hide controls to sign-in, registration, invitation, and recovery password fields. Report unavailable workspace accounts separately from a failed sign-in.
+
+## 0.8.1 — 10 November 2026 — LinkedIn Settings polish
+
+- Align LinkedIn Accounts and Browser Automation with the Mint Settings cards in both themes.
+- Add keyboard-friendly execution mode cards, clearer account and run states, and transitions that respect reduced motion.
+
+## 0.8.0 — 10 November 2026 — Windows browser automation preview
+
+- Use the requested 0.8.0 release label for this preview built on the 1.8.0 codebase.
+- Add a dedicated Chromium window for connection invitations, with approval and automatic batch modes and configurable BREKTRA run confirmation.
+- Record attempts in Sheets and stop on warnings, changed controls, or ambiguous outcomes. A live LinkedIn pilot is pending.
+
+## 1.8.0 — 10 November 2026 — Lead segmentation and campaign reuse
+
+- Add lead tags, email search, and tag and email availability filters in Leads.
+- Export the filtered Leads and Activity views as CSV with spreadsheet formula protection.
+- Open a new draft campaign prefilled from an existing campaign's settings.
+- Record Linked Helper coverage and provider gaps in the implementation status.
+
+## 1.7.0 — 9 November 2026 — Reviewed CSV prospect import
+
+- **Leads → Find prospects → Import CSV** maps UTF-8 files and previews individual records against the campaign account. Operators select eligible records to save into the Sheets control workspace for outreach review.
+- CSV preview distinguishes duplicates, opted-out identities, invalid records and conflicting contacts. Commit checks them again and records the file source, batch fingerprint, record number and intake time.
+
+## 1.6.2 — 9 November 2026 — Versioned sales system plan
+
+Consolidated the active backend, outreach and company roadmaps into one versioned sales system plan.
+
+## 1.6.1 — 9 November 2026 — Build version in footer
+
+- The workspace footer displays the build version from the same package metadata as the health endpoint.
+- Build cleanup instructions cover safe fallback methods when ordinary deletion is blocked.
+
+## 1.6.0 — 9 November 2026 — Public Web Search walkthrough
+
+- An animated Settings walkthrough can verify an existing SearXNG service or start a private container with Docker Desktop, guide Ollama setup, and enable a tested connection immediately.
+
+## 1.5.0 — 9 November 2026 — Key-free prospect search
+
+- Public prospect research supports a self-hosted SearXNG instance. The AI Agent opens the same search and review workflow. Optional public Threads results and buying-signal evidence are available alongside public LinkedIn profiles and websites.
+
+## 1.4.0 — 9 November 2026 — Public Web Search switch
+
+- Host owners and admins can turn Public Web Search on or off in Settings. The switch preserves the Brave API key and takes effect after a restart.
+
+## 1.3.0 — 9 November 2026 — Password recovery and animated logos
+
+**Forgot password?** opens an animated reset flow. Users can enter a one-time code from an administrator or request one by email when the workspace owner has configured a Gmail recovery sender. A successful reset revokes existing sessions and returns the user to sign-in.
+
+The BREKTRA arrow loops on hover and launches up and right on activation. It stays hidden until the pointer leaves the logo. Reduced-motion settings suppress the movement.
+
+## 1.2.1 — 9 November 2026 — Windows launcher shutdown
+
+The project’s Start and Stop files now target the same configured Windows installation. Portable Stop checks the running server from its own folder, works with missing or corrupt instance metadata, and waits for the server process to exit.
+
+## 1.2.0 — 9 November 2026 — AI Agent Settings toggle
+
+Owners and admins can toggle **BREKTRA AI Agent** in Settings on the host PC. BREKTRA saves the flag in the installation's private `.env` and displays restart instructions.
+
+## 1.1.1 — 9 November 2026 — Browser icon
+
+- Added the BREKTRA icon for browser tabs, bookmarks, and Apple touch shortcuts.
+
+## 1.1.0 — 9 November 2026 — Public prospect discovery
+
+- Added public web search in **Leads → Find prospects**, with targeting by role, industry, geography, company size, and exclusions.
+- Added optional indexed LinkedIn results and local Ollama checks with source links, dated excerpts, and a fit filter.
+- Added reviewed Sheets imports from public search. Contacts start with outreach approval pending. Search requires a server-side Brave Search API key.
+
+## 1.0.2 — 8 November 2026 — Repeat Sheets imports
+
+Repeating a Sheets import with only duplicate prospects now reports the skipped rows as a successful result. Mixed imports continue to add new prospects and show duplicate and invalid row counts.
+
+## 1.0.1 — 8 November 2026 — Regional LinkedIn profile imports
+
+Sheets import accepts regional LinkedIn profile URLs and optional language suffixes. BREKTRA stores the canonical profile URL so regional and standard links share the same duplicate check. The import result shows imported, duplicate, and invalid row counts.
+
+## 1.0.0 — 8 November 2026 — AI Agent workspace preview
+
+An optional AI Agent side panel adds campaign-bound research, dated company-page evidence, reviewed CRM creates and exact email draft approval. Blue, purple and orange borders orbit on hover and pulse on press. Reduced motion keeps the panel and controls available with static feedback. The Windows and hosted bundles ship with the agent and both write gates disabled.
+
+## 0.13.1 — 5 November 2026 — LinkedIn partner access guidance
+
+LinkedIn Settings and the connection walkthrough explain how to pursue Invitations and Messages API approval, confirm reply access, and verify the approved integration. Live outreach remains gated on provider access and integration validation.
+
+## 0.13.0 — 5 November 2026 — Assisted prospect search
+
+Leads can open a LinkedIn people search using editable campaign ICP keywords. Operators can stage selected profiles and import them into a separate Google Sheets CRM source for review. LinkedIn Settings includes optional Lead Sync access instructions. Automated Lead Sync ingestion is a future integration.
+
+## 0.12.5 — 5 November 2026 — LinkedIn identity callback
+
+Accept the issuer in LinkedIn’s OpenID discovery document and use the authorization code flow with one-time browser-bound state. Identity tokens still require LinkedIn’s signature, the configured audience, valid timestamps and matching UserInfo.
+
+## 0.12.4 — 5 November 2026 — LinkedIn authorization from LAN Settings
+
+Portable Settings directs users to the host PC for LinkedIn connection and reconnection. The API refuses to start authorization from an address that cannot receive the callback cookie. Connected accounts remain usable from the LAN workspace.
 
 ## 0.12.3 — 1 November 2026 — Preserve administrator access on Sheets activation
 

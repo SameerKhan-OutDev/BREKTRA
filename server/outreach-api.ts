@@ -70,6 +70,7 @@ export function outreachApi(store: Store, gmail: Gmail, secrets: Secrets, engine
     }
     const result = await store.change((s) => {
       const campaign = existing(s.campaigns, String(req.params.id));
+      if (campaign.browserOnly) throw new Error("Browser invitation profiles cannot use sequences.");
       if (campaign.status === "running") throw new Error("Pause this campaign before changing its sequence.");
       if (input.steps.some((step) => campaign.mode === "requests" ? step.kind !== "linkedin_request" : campaign.mode === "pitching" && step.kind === "linkedin_request"))
         throw new Error("Sequence steps must match this campaign's request/pitching mode.");

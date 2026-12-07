@@ -5,8 +5,9 @@ import { LinkedInAuth, type LinkedInConfig } from "./linkedin-auth.ts";
 import { cookieValue, type TeamAuth } from "./team.ts";
 import type { Store } from "./store.ts";
 import type { Account, State } from "../shared/types.ts";
-import { id, log, now } from "./domain.ts";
+import { emailLeadId, id, leadId, log, now, profileUrl } from "./domain.ts";
 import { permits } from "../shared/outreach.ts";
+import { csvIntake } from "./csv-intake.ts";
 
 function ready(store: Store) {
   if (!store.sheets || store.syncError || store.changingWorkspace) throw new Error("Connect a healthy Sheets workspace before connecting LinkedIn.");
@@ -46,6 +47,65 @@ export async function checkLinkedInAccount(store: Store, provider: LinkedInAuth,
 }
 export function linkedInApi(store: Store, provider: LinkedInAuth, auth: TeamAuth) {
   const router = Router();
+  router.post("/prospects/csv", csvIntake(store, auth));
+  router.post(["/linkedin/prospects/import", "/prospects/import"], async (req, res) => {
+    const actor = auth.require(req, "operate");
+    const publicSearch = req.path === "/prospects/import";
+    if (publicSearch && (!store.sheets || store.syncError || store.changingWorkspace))
+      throw new Error("Connect a healthy Sheets workspace before importing prospects.");
+    if (!publicSearch) ready(store);
+    const { campaignId, prospects } = z.object({
+      campaignId: z.string().min(1),
+      prospects: z.array(z.object({
+        name: z.string().trim().min(1).max(100),
+        profileUrl: z.string().trim().max(500).transform((value, ctx) => {
+          if (!value && publicSearch) return "";
+          try { return profileUrl(value); }
+          catch { ctx.addIssue({ code: "custom", message: "Use a full linkedin.com/in/ profile URL." }); return z.NEVER; }
+        }),
+        title: z.string().trim().max(150),
+        company: z.string().trim().max(150),
+        notes: z.string().trim().max(500),
+        email: publicSearch ? z.union([z.literal(""), z.email().max(254)]).default("") : z.never().optional(),
+      }).strict().refine(row => row.profileUrl || row.email, "Provide a LinkedIn profile or business email.")).min(1).max(25),
+    }).strict().parse(req.body);
+    const result = await store.change((state) => {
+      const campaign = state.campaigns.find((item) => item.id === campaignId);
+      const account = state.accounts.find((item) => item.id === campaign?.accountId);
+      if (!account || account.status === "demo" || (account.linkedin && account.linkedin.ownerId !== actor.id)) {
+        throw new Error("Choose a campaign with a real account you can use.");
+      }
+      const tab = publicSearch ? "Public prospect search" : "LinkedIn prospect search";
+      let source = state.sources.find((item) => item.spreadsheetId === "" && item.tab === tab);
+      let imported = 0, skipped = 0;
+      for (const prospect of prospects) {
+        const email = prospect.email?.toLowerCase();
+        const key = prospect.profileUrl ? leadId(account.id, prospect.profileUrl) : emailLeadId(account.id, email!);
+        if (state.leads.some((lead) => lead.id === key || ((lead.accountId === account.id || lead.optedOut) &&
+          ((prospect.profileUrl && lead.profileUrl && profileUrl(lead.profileUrl) === prospect.profileUrl) ||
+            (email && lead.email?.trim().toLowerCase() === email))))) {
+          skipped++;
+          continue;
+        }
+        if (!source) {
+          source = { id: id(), name: tab, spreadsheetId: "", tab, mapping: {}, importedAt: now(), count: 0 };
+          state.sources.push(source);
+        }
+        state.leads.push({
+          ...prospect, email, id: key, sourceId: source.id, accountId: account.id,
+          relationship: "unknown", optedOut: false, outreachApproval: "pending",
+        });
+        imported++;
+      }
+      if (source && imported) {
+        source.count = state.leads.filter((lead) => lead.sourceId === source.id).length;
+        source.importedAt = now();
+        log(state, publicSearch ? "Public prospects imported" : "LinkedIn prospects imported", `${imported} added for review · ${skipped} skipped`, "sheet");
+      }
+      return { imported, skipped };
+    });
+    res.json(result);
+  });
   router.post("/linkedin/handoff", (req, res) => {
     const actor = auth.require(req, "operate"); ready(store);
     const input = z.object({ kind: z.enum(["draft", "outreach"]), recordId: z.string().min(1), revision: z.number().int().positive() }).strict().parse(req.body);
@@ -64,7 +124,12 @@ export function linkedInApi(store: Store, provider: LinkedInAuth, auth: TeamAuth
     await provider.configure(input.clientId, input.clientSecret); res.json({ ok: true });
   });
   router.post("/linkedin/connect", async (req, res) => {
-    const actor = auth.require(req, "operate"); ready(store);
+    const actor = auth.require(req, "operate");
+    if (!auth.hosted && req.get("host") !== new URL(provider.origin).host) {
+      res.status(409).json({ error: `On the PC running BREKTRA, open ${provider.origin}/#settings and sign in to connect LinkedIn.` });
+      return;
+    }
+    ready(store);
     const { accountId } = z.object({ accountId: z.string().min(1).optional() }).strict().parse(req.body);
     const account = accountId ? store.state.accounts.find((a) => a.id === accountId) : undefined;
     if (accountId && (!account || account.status === "demo" || (account.linkedin ? account.linkedin.ownerId !== actor.id : !permits(actor.role, "manage")))) throw new Error("Choose your own connected account, or ask an administrator to connect an unused account label.");

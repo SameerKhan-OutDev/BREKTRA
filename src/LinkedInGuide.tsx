@@ -4,19 +4,16 @@ import type { Workspace } from "../shared/types";
 import { featureApi as api, usePermission, type Action } from "./access";
 
 import { LinkedInSetupLink } from "./LinkedInSetupLink";
+import { LinkedInOutreachSetup } from "./LinkedInOutreachSetup";
+import type { GuideProgress } from "../shared/setup-progress";
+import { useSetupProgress } from "./setupProgress";
 
 export interface LinkedInSetupConfig { configured: boolean; redirectUri: string }
 type Step = "workspace" | "app" | "product" | "callback" | "credentials" | "authorize" | "finish";
-type Progress = { status: "active" | "skipped" | "completed"; step: Step; admin?: boolean };
+type Progress = GuideProgress<"linkedin">;
 const adminSteps: Step[] = ["workspace", "app", "product", "callback", "credentials", "authorize", "finish"];
 const memberSteps: Step[] = ["workspace", "authorize", "finish"];
 const titles: Record<Step, string> = { workspace: "A quick readiness check", app: "Open or create your LinkedIn app", product: "Enable account sign-in", callback: "Tell LinkedIn where to return", credentials: "Save your app connection", authorize: "Connect your own account", finish: "Your account is connected" };
-function readProgress(key: string): Progress | null {
-  try {
-    const p = JSON.parse(localStorage.getItem(key) || "null");
-    return p && ["active", "skipped", "completed"].includes(p.status) && adminSteps.includes(p.step) && (p.admin === undefined || typeof p.admin === "boolean") ? p : null;
-  } catch { return null; }
-}
 
 function Illustration({ step }: { step: Step }) {
   const tab = step === "app" ? "My apps" : step === "product" ? "Products" : step === "callback" || step === "credentials" ? "Auth" : "BREKTRA";
@@ -36,28 +33,28 @@ function Illustration({ step }: { step: Step }) {
   </div>;
 }
 
-export function LinkedInGuide({ workspace, config, refreshConfig, connect, action, busy }: { workspace: Workspace; config: LinkedInSetupConfig | null; refreshConfig: () => Promise<void>; connect: () => Promise<boolean>; action: Action; busy: boolean }) {
+export function LinkedInGuide({ workspace, config, connectionSettingsUrl, refreshConfig, connect, action, busy }: { workspace: Workspace; config: LinkedInSetupConfig | null; connectionSettingsUrl: string; refreshConfig: () => Promise<void>; connect: () => Promise<boolean>; action: Action; busy: boolean }) {
   const manage = usePermission("manage"), operate = usePermission("operate");
   const ownerId = workspace.auth?.user?.id || "local-owner";
   const key = `brektra.linkedin-guide.v1:${workspace.state.companies[0]?.id || "workspace"}:${ownerId}`;
-  const [progress, setProgress] = useState<Progress | null>(() => readProgress(key));
-  const [open, setOpen] = useState(() => readProgress(key)?.status === "active");
-  const [step, setStep] = useState<Step>(() => readProgress(key)?.step || "workspace");
+  const [progress, saveProgress] = useSetupProgress("linkedin", key);
+  const [open, setOpen] = useState(() => progress?.status === "active");
+  const [step, setStep] = useState<Step>(() => progress?.step || "workspace");
   const [checked, setChecked] = useState(false), [error, setError] = useState("");
   const [clientId, setClientId] = useState(""), [secret, setSecret] = useState(""), [copied, setCopied] = useState(false);
   const dialog = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const persist = (value: Progress) => { const saved = { ...value, admin: value.admin ?? adminRoute }; setProgress(saved); try { localStorage.setItem(key, JSON.stringify(saved)); } catch { /* The walkthrough remains usable when browser storage is blocked. */ } };
+  const persist = (value: Progress) => saveProgress({ ...value, admin: value.admin ?? adminRoute });
   const account = workspace.state.accounts.find((a) => a.linkedin?.ownerId === ownerId && a.linkedin.status === "connected" && Date.parse(a.linkedin.expiresAt) > Date.now());
   // Keep the chosen administrator route stable while credentials are saved.
-  const [adminRoute, setAdminRoute] = useState(() => manage && (readProgress(key)?.admin ?? !config?.configured));
+  const [adminRoute, setAdminRoute] = useState(() => manage && (progress?.admin ?? !config?.configured));
   const steps = adminRoute ? adminSteps : memberSteps;
   const current = steps.includes(step) ? step : "workspace", index = steps.indexOf(current);
   const leave = () => { setOpen(false); setSecret(""); setClientId(""); persist({ status: "skipped", step: current }); };
   const closeRef = useRef(leave); closeRef.current = leave;
   const go = (next: Step, route = adminRoute) => { setStep(next); setChecked(false); setError(""); setCopied(false); persist({ status: "active", step: next, admin: route }); };
   const start = () => {
-    const route = manage && !config?.configured;
+    const route = manage && (progress?.status !== "completed" ? progress?.admin ?? !config?.configured : !config?.configured);
     setAdminRoute(route);
     const saved = progress?.status !== "completed" ? progress?.step : undefined;
     const next = account ? "finish" : !config?.configured && (saved === "authorize" || saved === "finish") ? "workspace" : saved === "finish" ? "authorize" : saved && (route || memberSteps.includes(saved)) ? saved : "workspace";
@@ -111,8 +108,8 @@ export function LinkedInGuide({ workspace, config, refreshConfig, connect, actio
         {current === "product" && <><ol><li>Inside your LinkedIn application, open <strong>Products</strong>.</li><li>Find <strong>Sign In with LinkedIn using OpenID Connect</strong> and request access.</li><li>Complete any LinkedIn prompts. Wait until this product’s access is available before continuing.</li></ol><LinkedInSetupLink section="Products"/><details><summary>What if access is pending or I can’t find it?</summary><p>Pause the walkthrough and check your application’s verification status. Your LinkedIn Page administrator or LinkedIn support may need to help. BREKTRA cannot approve product access.</p></details><p className="feature-help">This enables account sign-in. It does not grant invitations or messaging.</p></>}
         {current === "callback" && <><ol><li>Open the application’s <strong>Auth</strong> tab.</li><li>Find the authorized redirect URLs and add the exact address below.</li><li>Save the URL in LinkedIn, then return here.</li></ol><LinkedInSetupLink section="Auth"/><code className="feature-code li-guide-callback">{config?.redirectUri}</code><button className="button" onClick={async () => { try { await navigator.clipboard.writeText(config!.redirectUri); setCopied(true); setError(""); } catch { setError("Copy was blocked. Select and copy the address shown above."); } }}><Copy size={14}/>{copied ? "Copied" : "Copy return address"}</button><details><summary>LinkedIn won’t accept this address?</summary><p>Check that you copied it exactly. The portable app uses this computer’s current port; a changed port needs an updated URL. If LinkedIn requires HTTPS, your administrator must configure BREKTRA’s hosted HTTPS address. Do not invent a different callback or bypass browser warnings.</p></details></>}
         {current === "credentials" && <><p>In LinkedIn’s <strong>Auth</strong> tab, find the Client ID and Client Secret. Paste them here; only your administrator does this.</p><LinkedInSetupLink section="Auth"/><form className="feature-fields" onSubmit={(event) => { event.preventDefault(); setError(""); void (async () => { const ok = await action(async () => { try { await api("/linkedin/config", "PUT", { clientId, clientSecret: secret }); setSecret(""); setClientId(""); await refreshConfig(); } catch (e) { setError(e instanceof Error ? e.message : "Configuration could not be saved."); throw e; } }, "LinkedIn application settings saved privately."); if (ok) go("authorize"); })(); }}><label className="field"><span>Client ID</span><input required minLength={5} maxLength={300} autoComplete="off" value={clientId} onChange={(e) => setClientId(e.target.value)}/></label><label className="field"><span>Client Secret</span><input type="password" required minLength={8} maxLength={500} autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)}/></label><p className="feature-help">Stored encrypted on your BREKTRA server. Your LinkedIn password belongs only on LinkedIn. Walkthrough progress never contains these credentials.</p><button className="button primary" disabled={busy || !manage}>Save and continue <ArrowRight size={14}/></button></form>{config?.configured && <p className="feature-help">App settings are already saved. You can continue without entering them again.</p>}</>}
-        {current === "authorize" && <><ol><li>Choose <strong>Continue to LinkedIn</strong> below.</li><li>On LinkedIn, check that you are signing into your own intended account. Complete any security checks yourself.</li><li>Review the account sign-in permissions and authorize if you agree. LinkedIn sends you back to BREKTRA.</li></ol><p className="feature-help">BREKTRA will check the returned account before showing success. Keep the app running while you authorize.</p>{new URLSearchParams(location.search).get("linkedin") === "failed" && <p className="feature-error" role="alert">The last authorization did not complete. Check product access and the exact return address, then try again. Reconnect with the same account when restoring a connection.</p>}<button className="button primary" disabled={busy || !config?.configured || !workspace.health.sheets.connected} onClick={() => { persist({ status: "active", step: "authorize" }); void (async () => { const ok = await connect(); if (!ok) setError("Authorization could not start. Check the workspace connection and app settings, then retry."); })(); }}>Continue to LinkedIn <ExternalLink size={14}/></button><p className="feature-help">Saving app credentials alone does not prove LinkedIn access works; this authorization is the real check.</p></>}
-        {current === "finish" && (account ? <><div className="li-guide-check"><Check size={18}/><div><strong>{account.name}</strong><p>Account connection confirmed · live invitations and messaging unavailable.</p></div></div><p>Next, choose this account in a campaign, select your leads and prepare a draft for review. Campaigns stay paused until you restart them.</p><button className="button primary" onClick={() => { persist({ status: "completed", step: "finish" }); setOpen(false); }}>Finish walkthrough <Check size={15}/></button></> : <><p>No current account connection was found. Let’s complete authorization before finishing.</p><button className="button" onClick={() => go("authorize")}>Back to account authorization</button></>)}
+        {current === "authorize" && (connectionSettingsUrl ? <p>Open <a href={connectionSettingsUrl}>BREKTRA Settings on the host PC</a> and sign in to connect LinkedIn.</p> : <><ol><li>Choose <strong>Continue to LinkedIn</strong> below.</li><li>On LinkedIn, check that you are signing into your own intended account. Complete any security checks yourself.</li><li>Review the account sign-in permissions and authorize if you agree. LinkedIn sends you back to BREKTRA.</li></ol><p className="feature-help">BREKTRA will check the returned account before showing success. Keep the app running while you authorize.</p>{new URLSearchParams(location.search).get("linkedin") === "failed" && <p className="feature-error" role="alert">The last authorization did not complete. Check product access and the exact return address, then try again. Reconnect with the same account when restoring a connection.</p>}<button className="button primary" disabled={busy || !config?.configured || !workspace.health.sheets.connected} onClick={() => { persist({ status: "active", step: "authorize" }); void (async () => { const ok = await connect(); if (!ok) setError("Authorization could not start. Check the workspace connection and app settings, then retry."); })(); }}>Continue to LinkedIn <ExternalLink size={14}/></button><p className="feature-help">Saving app credentials alone does not prove LinkedIn access works; this authorization is the real check.</p></>)}
+        {current === "finish" && (account ? <><div className="li-guide-check"><Check size={18}/><div><strong>{account.name}</strong><p>Account connection confirmed · live invitations and messaging unavailable.</p></div></div><p>Next, choose this account in a campaign, select your leads and prepare a draft for review. Campaigns stay paused until you restart them.</p><LinkedInOutreachSetup manage={manage}/><button className="button primary" onClick={() => { persist({ status: "completed", step: "finish" }); setOpen(false); }}>Finish walkthrough <Check size={15}/></button></> : <><p>No current account connection was found. Let’s complete authorization before finishing.</p><button className="button" onClick={() => go("authorize")}>Back to account authorization</button></>)}
         {["app", "product", "callback"].includes(current) && <label className="li-guide-confirm"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)}/><span>{current === "app" ? "I have opened my application and completed any required Page verification." : current === "product" ? "The OpenID Connect product is available for my application." : "I saved this exact return address in LinkedIn."}</span></label>}
         {error && <p className="feature-error" role="alert">{error}</p>}
       </div></div>

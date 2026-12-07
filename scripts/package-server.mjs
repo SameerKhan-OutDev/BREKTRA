@@ -14,7 +14,7 @@ const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'
 for (const name of ['README.md', 'ABOUT_BREKTRA.md', 'CHANGELOG.md']) await cp(join(root, name), join(staging, name));
 await writeFile(join(staging, 'VERSION.txt'), `${version}\n`);
 await mkdir(join(staging, 'docs'));
-for (const name of ['WORKING_NOTES.md', 'BACKEND_IMPLEMENTATION_PLAN.md', 'IMPLEMENTATION_STATUS.md', 'PERSISTENCE.md', 'OUTREACH_EXPANSION_PLAN.md', 'HOSTED_SETUP.md', 'UPDATE_0.3.0_IMPLEMENTATION_PLAN.md', 'COMPANY_MIGRATION.md', 'LOCAL_SETUP.md'])
+for (const name of ['WORKING_NOTES.md', 'BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md', 'IMPLEMENTATION_STATUS.md', 'PERSISTENCE.md', 'HOSTED_SETUP.md', 'COMPANY_MIGRATION.md', 'LOCAL_SETUP.md'])
   await cp(join(root, 'docs', name), join(staging, 'docs', name));
 await cp(join(root, 'deploy', 'Dockerfile'), join(staging, 'Dockerfile'));
 await cp(join(root, 'deploy', 'hosted.env.example'), join(staging, 'hosted.env.example'));

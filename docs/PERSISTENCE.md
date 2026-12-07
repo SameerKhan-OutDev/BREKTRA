@@ -1,6 +1,12 @@
 # Workspace storage, upgrades and recovery
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2). See [version history](../CHANGELOG.md).
+Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+
+Reusable audience records live in the `IdealCustomerProfiles` control tab. A campaign saves its own copy of the chosen audience and pitch context. Editing the profile leaves previously saved campaign settings intact. Browser invitation profiles use typed records in `Campaigns` so the existing invitation ledger and shared account budgets apply.
+
+`DiscoveryLists` stores named searches and `DiscoveryEntries` stores reviewed findings, their source quotes and observation times. Lists can exist before a sender is chosen. Assignment creates a normal CRM source for the list, preserves suppression and duplicate checks, and records each new lead with pending outreach approval. Browser invitation jobs record the actual source when a profile overrides its saved default.
+
+Public search results are transient. Reviewed imports use the existing Leads and Sources records in the control spreadsheet. The `Public prospect search` source stores the selected CRM fields, an observation date, and available source links in lead notes. The import checks duplicate and opted-out identities before the Sheets commit.
 
 Stage 1 implementation, 25 October 2026 (Asia/Karachi). Google Sheets remains the only persistent application database. Demo mode is deliberately in memory.
 
@@ -51,4 +57,6 @@ Automated tests use a stateful mocked Google endpoint and mock/template inferenc
 
 ## Local authentication infrastructure (0.10.0)
 
-In demo mode, registered identities, roles, approval/deletion state and invitation metadata are stored with password hashes in `.runtime/private.enc`, protected by the existing server key (Windows user protection in portable mode). Sessions remain memory-only and expire on restart. CRM records and team messages are not stored locally. Sheets-connected teams remain authoritative and never restore local identities over existing Sheets members. Empty Sheets activation retains current identities as before. Preserve `.runtime` in place during upgrades; never distribute it. Older demo identities already cleared on restart cannot be reconstructed safely from password hashes.
+In demo mode, registered identities, roles, approval/deletion state and invitation metadata are stored with password hashes in `.runtime/private.enc`, protected by the existing server key (Windows user protection in portable mode). In Sheets mode, member IDs and permissions come from the control spreadsheet and their password hashes remain in the installation's encrypted store. The Windows updater retains both sources in place. Sessions are memory-only and expire on restart. Older demo identities lost before persistence was introduced require a backup to recover.
+
+LinkedIn and Public Web Search walkthrough progress is saved per account in the encrypted store. Opening a walkthrough in the browser profile that previously held its progress imports that progress when the server has no saved value. The browser keeps a copy for earlier builds.

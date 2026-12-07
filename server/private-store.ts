@@ -1,5 +1,5 @@
 import { randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 
@@ -37,9 +37,16 @@ export class PrivateStore implements Secrets {
       } else {
         if (process.platform !== "win32") throw new Error("Set BREKTRA_SECRET_KEY for protected server credentials.");
         const keyFile = join(this.directory, "private-key.dpapi");
-        try { this.key = await protect(await readFile(keyFile), true); }
+        try {
+          this.key = await protect(await readFile(keyFile), true);
+          if (this.key.length !== 32) throw new Error("Unable to unlock private storage for this Windows user.");
+        }
         catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          const encrypted = await lstat(join(this.directory, "private.enc")).catch(error => {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          });
+          if (encrypted) throw new Error("The private storage key is missing. Restore the original key before starting BREKTRA.");
           this.key = randomBytes(32);
           await writeFile(keyFile, await protect(this.key, false), { flag: "wx", mode: 0o600 });
         }
@@ -48,7 +55,9 @@ export class PrivateStore implements Secrets {
         const stored = JSON.parse(await readFile(join(this.directory, "private.enc"), "utf8"));
         const decipher = createDecipheriv("aes-256-gcm", this.key, Buffer.from(stored.iv, "base64"));
         decipher.setAuthTag(Buffer.from(stored.tag, "base64"));
-        this.data = JSON.parse(Buffer.concat([decipher.update(Buffer.from(stored.data, "base64")), decipher.final()]).toString("utf8"));
+        const data: unknown = JSON.parse(Buffer.concat([decipher.update(Buffer.from(stored.data, "base64")), decipher.final()]).toString("utf8"));
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid private storage.");
+        this.data = data as Record<string, unknown>;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("Private storage cannot be decrypted. Restore its original key/Windows user; it has not been overwritten.");
       }

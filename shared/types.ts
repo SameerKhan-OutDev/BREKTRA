@@ -1,5 +1,7 @@
 import type { Mailbox, Sequence, Enrollment, OutreachAction, Conversation, ConversationMessage, Enrichment, Member, Invitation, AuthStatus, OutreachReview } from "./outreach.ts";
 import type { Company, CompanyMembership, CompanyMigration, CompanyOwned } from "./company.ts";
+import type { AgentCapability, AgentRun } from "./agent.ts";
+import type { DiscoveryEntry, DiscoveryList } from "./discovery.ts";
 export type Mode = "requests" | "pitching" | "balanced";
 export type CampaignStatus = "draft" | "running" | "paused";
 export type Relationship =
@@ -36,15 +38,19 @@ export interface Lead extends CompanyOwned {
   relationship: Relationship;
   optedOut: boolean;
   notes: string;
+  tags?: string[];
   email?: string;
   website?: string;
   repliedAt?: string;
   outreachApproval?: "pending" | "approved" | "rejected";
   outreachReviewedAt?: string;
   outreachReviewedBy?: string;
+  csvIntake?: { batchId: string; row: number; observedAt: string };
 }
 export interface Campaign extends CompanyOwned {
   id: string;
+  browserOnly?: true;
+  icpProfileId?: string;
   name: string;
   description: string;
   mode: Mode;
@@ -66,10 +72,18 @@ export interface Campaign extends CompanyOwned {
   timezone: string;
   createdAt: string;
 }
+export interface IcpProfile extends CompanyOwned {
+  id: string;
+  name: string;
+  icp: string;
+  company: string;
+  selling: string;
+}
 export interface Job extends CompanyOwned {
   id: string;
   campaignId: string;
   leadId: string;
+  sourceId?: string;
   accountId: string;
   kind: "request" | "draft" | "pitch";
   status:
@@ -141,6 +155,7 @@ export interface TrainingFeedback extends CompanyOwned {
   reason: string;
 }
 export interface State {
+  agentRuns: AgentRun[];
   companies: Company[];
   companyMemberships: CompanyMembership[];
   companyMigrations: CompanyMigration[];
@@ -148,6 +163,9 @@ export interface State {
   sources: Source[];
   leads: Lead[];
   campaigns: Campaign[];
+  icpProfiles: IcpProfile[];
+  discoveryLists: DiscoveryList[];
+  discoveryEntries: DiscoveryEntry[];
   jobs: Job[];
   drafts: Draft[];
   activity: Activity[];
@@ -167,6 +185,8 @@ export interface State {
   teamMessages: import("./outreach").TeamMessage[];
 }
 export interface Health {
+  publicSearch?: boolean;
+  agent?: AgentCapability;
   mode: "demo" | "sheets";
   sheets: { connected: boolean; detail: string };
   ollama: {

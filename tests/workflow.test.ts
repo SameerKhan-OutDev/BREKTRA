@@ -15,6 +15,7 @@ import type { Sheets } from "../server/sheets.ts";
 import type { Campaign, Job } from "../shared/types.ts";
 import { normalizeCampaign, renderContext } from "../shared/campaign.ts";
 import { generateDraft } from "../server/ai.ts";
+import { importSheetRows } from "../server/sheet-import.ts";
 const noon = new Date("2026-10-24T07:00:00Z");
 test("continuous schedules wait for the start instant, run across days, and respect pause and budgets", () => {
   const s = demoState();
@@ -72,17 +73,48 @@ test("profile IDs normalize query strings, scheme, casing, and trailing slashes"
     leadId("a", "https://linkedin.com/in/Example/"),
     leadId("a", "https://www.linkedin.com/in/example"),
   );
+  assert.equal(
+    leadId("a", "https://tr.linkedin.com/in/Example/tr/?trk=feed"),
+    leadId("a", "https://www.linkedin.com/in/example"),
+  );
+  assert.equal(
+    profileUrl("https://uk.linkedin.com/in/Example"),
+    "https://www.linkedin.com/in/example",
+  );
   assert.notEqual(
     leadId("a", "https://linkedin.com/in/example"),
     leadId("b", "https://linkedin.com/in/example"),
   );
   for (const input of [
     "https://linkedin.com.evil.com/in/person",
+    "https://uk.linkedin.com.evil.com/in/person",
+    "https://www.linkedin.com/in/person/details",
     "https://www.linkedin.com/company/example",
     "javascript:alert(1)",
     "https://example.com/in/person",
   ])
     assert.throws(() => profileUrl(input));
+});
+
+test("Sheets import skips existing and in-sheet duplicates and continues with new rows", () => {
+  const state = demoState();
+  const input = {
+    spreadsheetId: "source-sheet",
+    tab: "Leads",
+    name: "Leads",
+    accountId: state.accounts[0].id,
+    mapping: { name: "Name", profileUrl: "Profile", email: "Email" },
+  };
+  const headers = ["Name", "Profile", "Email"];
+  const existing = ["Existing", "", "existing@example.com"];
+  assert.equal(importSheetRows(state, input, [headers, existing]).imported, 1);
+
+  const rows = [headers, existing,
+    ["New", "https://uk.linkedin.com/in/new-profile"],
+    ["Duplicate", "https://www.linkedin.com/in/new-profile"],
+  ];
+  assert.deepEqual(importSheetRows(state, input, rows), { imported: 1, skipped: 2, invalid: 0 });
+  assert.deepEqual(importSheetRows(state, input, rows), { imported: 0, skipped: 3, invalid: 0 });
 });
 
 test("starting competing campaigns never queues duplicate outreach to the same account and lead", () => {

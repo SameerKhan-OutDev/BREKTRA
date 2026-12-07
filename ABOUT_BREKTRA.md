@@ -1,6 +1,14 @@
 # ABOUT BREKTRA
 
-Current release: **0.12.3** (major 0 · update 12 · patch 2).
+Current release: **0.11.0** (browser automation preview).
+
+Windows updates use **UPDATE BREKTRA** from the newly extracted ZIP. The updater uses the existing installation and opens the same workspace for sign-in.
+
+The Windows browser preview adds connection invitation batches with per-invitation approval or automatic execution after start.
+
+BREKTRA supports lead tags, email availability filters, filtered lead and activity CSV exports, and campaign settings reuse.
+
+BREKTRA can discover public prospects through Brave Search and qualify indexed evidence with local Ollama. Operators can filter by evidence of fit and review selected candidates before importing them into the Google Sheets CRM. Public LinkedIn results are optional and require no LinkedIn login. See [public search setup](docs/LOCAL_SETUP.md#public-prospect-search).
 
 Windows first run: extract the complete release and open **Setup_BREKTRA.exe**. Its Obsidian Mint wizard checks the bundled runtime, installs/starts Ollama, downloads a supported model, guides account and Google Sheets setup, and opens BREKTRA after a readiness review. Google permissions and LinkedIn/Gmail authorization still require your actions. Use START BREKTRA for later quick launches. See [setup details](docs/LOCAL_SETUP.md).
 
@@ -261,8 +269,7 @@ This document is a feature overview based on the repository, not a fresh test-ru
 - [README](README.md)
 - [Working notes](docs/WORKING_NOTES.md)
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
-- [Backend implementation plan](docs/BACKEND_IMPLEMENTATION_PLAN.md)
-- [Outreach expansion plan](docs/OUTREACH_EXPANSION_PLAN.md)
+- [Versioned sales system implementation plan](docs/BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md)
 - [Hosted and Gmail setup](docs/HOSTED_SETUP.md)
 - [Persistence and recovery](docs/PERSISTENCE.md)
 

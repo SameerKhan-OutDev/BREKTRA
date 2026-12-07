@@ -1,5 +1,10 @@
 import { APP_VERSION } from "../shared/version";
+import "./agent.css";
+import { AgentButton } from "./AgentButton";
+import { FeatureSwitch } from "./FeatureSwitch";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -7,6 +12,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+const AgentPanel = lazy(() => import("./AgentPanel"));
 import {
   Activity as ActivityIcon,
   ArrowDownLeft,
@@ -52,6 +58,7 @@ import type {
   Account,
   Campaign,
   Draft,
+  IcpProfile,
   Job,
   Mode,
   State,
@@ -60,11 +67,17 @@ import type {
 
 import { defaultContextPrompt, defaultPitchStrategy, defaultPitchSamples, pitchStyles } from "../shared/campaign";
 import { AccessGate, usePermission } from "./access";
+import { BrandLogo } from "./BrandLogo";
 import type { AuthStatus } from "../shared/outreach";
 import { Inbox, LeadDetails, OutreachReview, SequenceDialog, SettingsExtensions } from "./Outreach";
 import { CompanyFoundation } from "./CompanyFoundation";
+import { ProspectSearch } from "./ProspectSearch";
+import { LeadDiscovery } from "./LeadDiscovery";
+import { CsvDownload } from "./CsvDownload";
 import { WorkspaceSetup } from "./WorkspaceSetup";
 import { LinkedInSettings } from "./LinkedInSettings";
+import { BrowserAutomation } from "./BrowserAutomation";
+import "./campaign-profiles.css";
 import { LinkedInHandoff } from "./LinkedInHandoff";
 import { AppearanceProvider, Personalization } from "./Personalization";
 import { Team } from "./Team";
@@ -74,6 +87,7 @@ import { initials } from "./identity";
 type Page =
   | "Dashboard"
   | "Campaigns"
+  | "LinkedIn Browser Automation"
   | "Leads"
   | "Review queue"
   | "Inbox"
@@ -83,6 +97,7 @@ type Page =
 const nav: { name: Page; icon: typeof LayoutDashboard }[] = [
   { name: "Dashboard", icon: LayoutDashboard },
   { name: "Campaigns", icon: Layers3 },
+  { name: "LinkedIn Browser Automation", icon: MonitorIcon },
   { name: "Leads", icon: Users },
   { name: "Review queue", icon: ListChecks },
   { name: "Inbox", icon: MessageSquare },
@@ -261,10 +276,16 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const [sidebar, setSidebar] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(location.hash === "#agent");
+  const [agentLoaded, setAgentLoaded] = useState(location.hash === "#agent");
   const [modal, setModal] = useState<
-    "campaign" | "import" | "account" | "guide" | null
+    "campaign" | "icp" | "import" | "prospects" | "discovery" | "account" | "guide" | null
   >(null);
   const [editing, setEditing] = useState<Campaign | undefined>();
+  const [copying, setCopying] = useState<Campaign | undefined>();
+  const [browserProfile, setBrowserProfile] = useState(false);
+  const [editingIcp, setEditingIcp] = useState<IcpProfile>();
+  const [campaignView, setCampaignView] = useState<"campaigns" | "profiles">("campaigns");
   const [range, setRange] = useState("7");
   const [from, setFrom] = useState(
     localDay(new Date(Date.now() - 6 * 86400000).toISOString()),
@@ -290,13 +311,13 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
     const timer = setTimeout(() => setToast(""), 4500);
     return () => clearTimeout(timer);
   }, [toast]);
-  const action = async (fn: () => Promise<unknown>, message?: string) => {
+  const action: Action = async (fn, message) => {
     setBusy(true);
     setError("");
     try {
-      await fn();
+      const result = await fn();
       await refresh();
-      if (message) setToast(message);
+      if (message) setToast(typeof message === "function" ? message(result) : message);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -313,14 +334,14 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
   const create = () => {
     if (!operate) { setError("Your role can view campaigns but cannot create them."); return; }
     setEditing(undefined);
+    setCopying(undefined);
+    setBrowserProfile(false);
     setModal("campaign");
   };
   if (!workspace)
     return (
       <main className="loading-screen">
-        <div className="brand-symbol">
-          b<span>↗</span>
-        </div>
+        <BrandLogo />
         <h2>Opening your workspace</h2>
         {error ? (
           <>
@@ -338,6 +359,7 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
       </main>
     );
   const { state: s, health: h } = workspace;
+  const campaigns = s.campaigns.filter(campaign => !campaign.browserOnly);
   const pending = s.drafts.filter((d) => d.status === "pending").length + s.outreachActions.filter((a) => a.status === "pending").length;
   const companyName = s.companies[0]?.name?.trim();
   const workspaceName = companyName || (h.mode === "demo" ? "Demo workspace" : "Set up your workspace");
@@ -349,8 +371,14 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
   const connectedIdentities = s.accounts.filter((account) => account.linkedin?.status === "connected" && Date.parse(account.linkedin.expiresAt) > Date.now()).length;
   const modelReady = h.ollama.connected && h.ollama.models.includes(h.ollama.model);
   const goCampaign = (campaign: Campaign) => {
+    setCopying(undefined);
     setEditing(campaign);
+    setBrowserProfile(!!campaign.browserOnly);
     setModal("campaign");
+  };
+  const openIcp = (profile?: IcpProfile) => {
+    setEditingIcp(profile);
+    setModal("icp");
   };
   const close = () => setModal(null);
   const filteredActivity = s.activity.filter((a) => {
@@ -374,21 +402,7 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
         />
       )}
       <aside className={`sidebar ${sidebar ? "open" : ""}`}>
-        <a
-          className="brand"
-          href="#dashboard"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("Dashboard");
-          }}
-        >
-          <div className="brand-symbol">
-            b<span>↗</span>
-          </div>
-          <span>
-            BREKTRA<span className="brand-dot">.</span>
-          </span>
-        </a>
+        <BrandLogo onHome={() => navigate("Dashboard")} />
         <button className="workspace-switch" onClick={() => navigate("Settings")} title="Open workspace settings">
           <span className="workspace-avatar" aria-hidden="true">{companyName ? initials(companyName) : <Layers3 size={19}/>}</span>
           <div>
@@ -399,7 +413,8 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
         </button>
         <div className="nav-label">WORKSPACE</div>
         <nav aria-label="Main navigation">
-          {nav.filter(n => n.name !== "Review queue" || review).map(({ name, icon: Icon }) => (
+          {nav.filter(n => (n.name !== "Review queue" || review) &&
+            (n.name !== "LinkedIn Browser Automation" || operate)).map(({ name, icon: Icon }) => (
             <button
               key={name}
               className={`nav-item ${page === name ? "active" : ""}`}
@@ -408,7 +423,7 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
             >
               <Icon size={19} strokeWidth={1.8} />
               <span>{name}</span>
-              {name === "Campaigns" && s.campaigns.length > 0 && <span className="nav-count">{s.campaigns.length}</span>}
+              {name === "Campaigns" && campaigns.length > 0 && <span className="nav-count">{campaigns.length}</span>}
               {name === "Review queue" && pending > 0 && (
                 <span className="nav-count">{pending}</span>
               )}
@@ -463,6 +478,9 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
             <strong>{page}</strong>
           </div>
           <div className="topbar-right">
+            {h.agent && <AgentButton aria-haspopup="dialog" onClick={() => { setAgentLoaded(true); setAgentOpen(true); }}>
+              <Sparkles size={16} /> AI Agent
+            </AgentButton>}
             <span className="local-pill">
               <span className={`status-dot ${offline ? "red" : ""}`} /> {offline ? "Server disconnected" : h.hosted ? "Team server online" : "Local server online"}
             </span>
@@ -481,6 +499,11 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
             </button>
           </div>
         </header>
+        {h.agent && agentLoaded && <Suspense fallback={null}><AgentPanel open={agentOpen} close={() => {
+          setAgentOpen(false);
+          if (location.hash === "#agent") history.replaceState(null, "", location.pathname + location.search);
+        }}
+          workspace={workspace} refreshWorkspace={refresh} /></Suspense>}
         <main className="main-content">
           <div className={`mode-banner ${h.mode === "sheets" ? "live" : ""}`}>
             <span>
@@ -491,7 +514,7 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
               <span className="banner-detail">
                 {h.mode === "demo"
                   ? "Sample data · actions are simulated · resets on restart"
-                  : "Data persists in Google Sheets · LinkedIn sending is unavailable"}
+                  : "Data persists in Google Sheets"}
               </span>
             </span>
             <button onClick={() => navigate("Settings")}>
@@ -533,6 +556,8 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
                       "Your campaigns, conversations, and next opportunities. All in one place.",
                     Campaigns:
                       "Turn the right audience into meaningful conversations.",
+                    "LinkedIn Browser Automation":
+                      "Send connection invitations from a dedicated browser window on the host PC.",
                     Leads:
                       "Get to know the people behind your next opportunity.",
                     "Review queue": "A human touch before every conversation.",
@@ -546,16 +571,15 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
               </p>
             </div>
             {(page === "Dashboard" || page === "Campaigns") && operate ? (
-              <button className="button primary" onClick={create}>
-                <Plus size={17} /> New campaign
+              <button className="button primary" onClick={page === "Campaigns" && campaignView === "profiles" ? () => openIcp() : create}>
+                <Plus size={17} /> {page === "Campaigns" && campaignView === "profiles" ? "New profile" : "New campaign"}
               </button>
             ) : page === "Leads" && operate ? (
-              <button
-                className="button primary"
-                onClick={() => setModal("import")}
-              >
-                <Plus size={17} /> Import from Sheets
-              </button>
+              <div className="feature-actions">
+                <button className="button" onClick={() => setModal("prospects")}><Search size={17} /> Find prospects</button>
+                <button className="button" onClick={() => setModal("import")}><Plus size={17} /> Import from Sheets</button>
+                <button className="button primary" onClick={() => setModal("discovery")}><Sparkles size={17} /> Lead Discovery</button>
+              </div>
             ) : page === "Settings" ? (
               <button hidden={!manage}
                 className="button"
@@ -612,7 +636,7 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
                 </div>
               </div>
               <Dashboard
-                s={s}
+                s={{ ...s, campaigns }}
                 events={filteredActivity}
                 demo={h.mode === "demo"}
                 create={create}
@@ -623,13 +647,30 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
           )}
           {page === "Campaigns" && (
             <Campaigns
-              s={s}
+              s={{ ...s, campaigns }}
               busy={busy}
               action={action}
               create={create}
               edit={goCampaign}
+              openIcp={openIcp}
+              tab={campaignView}
+              setTab={setCampaignView}
+              copy={campaign => {
+                setEditing(undefined);
+                setCopying(campaign);
+                setBrowserProfile(false);
+                setModal("campaign");
+              }}
             />
           )}
+          {page === "LinkedIn Browser Automation" && <BrowserAutomation workspace={workspace}
+            settings={() => navigate("Settings")} leads={() => { navigate("Leads"); setModal("discovery"); }}
+            editProfile={goCampaign} createProfile={() => {
+              setEditing(undefined);
+              setCopying(undefined);
+              setBrowserProfile(true);
+              setModal("campaign");
+            }} />}
           {page === "Leads" && (
             <Leads
               s={s}
@@ -656,12 +697,13 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
               busy={busy}
               action={action}
               addAccount={() => setModal("account")}
+              findProspects={() => { navigate("Leads"); setModal("prospects"); }}
             />
           )}
           <footer>
             <span>
-              <div className="tiny-brand">b↗</div> Built for meaningful
-              connections.
+              <BrandLogo tiny /> Built for meaningful
+              connections. <span className="footer-dot">·</span> <span className="build-version">Build {APP_VERSION}</span>
             </span>
             <span>
               {h.hosted ? "Team workspace" : "Local workspace"} <span className="footer-dot">·</span> Asia/Karachi
@@ -692,12 +734,16 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
       {modal === "campaign" && (
         <CampaignForm
           s={s}
+          browserProfile={browserProfile}
+          ownerId={workspace.auth?.user?.id}
           campaign={editing}
+          copyFrom={copying}
           close={close}
           busy={busy}
           action={action}
         />
       )}
+      {modal === "icp" && <IcpForm profile={editingIcp} close={close} busy={busy} action={action} />}
       {modal === "import" && (
         <ImportForm
           workspace={workspace}
@@ -713,6 +759,14 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
       {modal === "account" && (
         <AccountForm close={close} busy={busy} action={action} />
       )}
+      {modal === "prospects" && (
+        <Modal title="Find prospects" subtitle="Research and review prospects for your campaign." close={close}>
+          <ProspectSearch workspace={workspace} busy={busy} action={action} close={close} />
+        </Modal>
+      )}
+      {modal === "discovery" && <Modal title="Lead Discovery" subtitle="Find and review prospects before choosing an outreach account." close={close}>
+        <LeadDiscovery workspace={workspace} refresh={refresh} />
+      </Modal>}
       {modal === "guide" && (
         <Modal
           title="Your first campaign starts here"
@@ -784,7 +838,7 @@ function Dashboard({
       value: requests,
       icon: Send,
       color: "blue",
-      detail: demo ? "Demo actions only" : "No live sending connected",
+      detail: demo ? "Demo actions only" : "Invitations confirmed by the browser",
     },
     {
       label: "Acceptances detected",
@@ -1076,9 +1130,9 @@ function Dashboard({
   );
 }
 
-type Action = (
-  fn: () => Promise<unknown>,
-  message?: string,
+type Action = <Result>(
+  fn: () => Promise<Result>,
+  message?: string | ((result: Result) => string),
 ) => Promise<boolean>;
 function Campaigns({
   s,
@@ -1086,12 +1140,20 @@ function Campaigns({
   action,
   create,
   edit,
+  copy,
+  openIcp,
+  tab,
+  setTab,
 }: {
   s: State;
   busy: boolean;
   action: Action;
   create: () => void;
   edit: (c: Campaign) => void;
+  copy: (c: Campaign) => void;
+  openIcp: (profile?: IcpProfile) => void;
+  tab: "campaigns" | "profiles";
+  setTab: (tab: "campaigns" | "profiles") => void;
 }) {
   const operate = usePermission("operate");
   const [sequenceCampaign, setSequenceCampaign] = useState<Campaign | null>(null);
@@ -1101,6 +1163,28 @@ function Campaigns({
   );
   return (
     <>
+      <div className="feature-source-switch" role="group" aria-label="Campaign views">
+        <button type="button" aria-pressed={tab === "campaigns"} onClick={() => setTab("campaigns")}>
+          <Layers3 size={16} /> Campaigns
+        </button>
+        <button type="button" aria-pressed={tab === "profiles"} onClick={() => setTab("profiles")}>
+          <Target size={16} /> Ideal customer profiles
+        </button>
+      </div>
+      {tab === "profiles" ? <section className="panel profile-library feature-reveal" aria-labelledby="icp-library-heading">
+        <header className="panel-header">
+          <div><h2 id="icp-library-heading">Ideal customer profiles</h2>
+            <p>Save an audience and optional company and offer defaults for future campaigns.</p></div>
+        </header>
+        {s.icpProfiles.length ? <div className="profile-library-grid">
+          {s.icpProfiles.map(profile => <article className="profile-card" key={profile.id}>
+            <span className="campaign-icon"><Target size={19} /></span>
+            <h3>{profile.name}</h3>
+            <p>{profile.icp}</p>
+            {operate && <button className="button" aria-label={`Edit ${profile.name}`} onClick={() => openIcp(profile)}>Edit profile</button>}
+          </article>)}
+        </div> : <Empty icon={Target} title="No customer profiles yet" detail="Create a profile once, then choose it when setting up a campaign." />}
+      </section> : <div className="feature-reveal">
       {sequenceCampaign && <SequenceDialog campaign={s.campaigns.find((c) => c.id === sequenceCampaign.id)!} s={s} action={action} busy={busy} close={() => setSequenceCampaign(null)}/>}
       <div className="section-toolbar">
         <div className="tabs">
@@ -1183,6 +1267,9 @@ function Campaigns({
                   <button className="button" onClick={() => edit(c)}>
                     View / edit
                   </button>
+                  {operate && <button className="button" disabled={busy} onClick={() => copy(c)}>
+                    Copy settings
+                  </button>}
                   <button className="button" onClick={() => setSequenceCampaign(c)}><ListChecks size={14}/>Sequence{s.sequences.some((q) => q.campaignId === c.id && q.enabled) ? " · on" : ""}</button>
                   <button hidden={!operate}
                     className={`button ${c.status === "running" ? "" : "primary"}`}
@@ -1231,6 +1318,7 @@ function Campaigns({
           />
         </section>
       )}
+      </div>}
     </>
   );
 }
@@ -1251,16 +1339,24 @@ function Leads({
   const [search, setSearch] = useState("");
   const [relationship, setRelationship] = useState("all");
   const [source, setSource] = useState("all");
+  const [emailFilter, setEmailFilter] = useState("all");
+  const [tagFilter, setTagFilter] = useState("");
+  const tags = [...new Map(s.leads.flatMap(l => l.tags ?? []).map(tag => [tag.toLowerCase(), tag])).entries()]
+    .sort(([, a], [, b]) => a.localeCompare(b));
+  const activeTag = tags.some(([key]) => key === tagFilter) ? tagFilter : "";
+  const query = search.trim().toLowerCase();
+  const sourceNames = new Map(s.sources.map(src => [src.id, src.name]));
+  const accountNames = new Map(s.accounts.map(account => [account.id, account.name]));
   const leads = s.leads.filter(
     (l) =>
-      `${l.name} ${l.company} ${l.title}`
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
+      [l.name, l.company, l.title, l.email ?? "", ...(l.tags ?? [])].join(" ").toLowerCase().includes(query) &&
       (relationship === "all" ||
         (relationship === "opted_out"
           ? l.optedOut
           : l.relationship === relationship && !l.optedOut)) &&
-      (source === "all" || l.sourceId === source),
+      (source === "all" || l.sourceId === source) &&
+      (emailFilter === "all" || !!l.email === (emailFilter === "present")) &&
+      (!activeTag || l.tags?.some(tag => tag.toLowerCase() === activeTag)),
   );
   return (
     <section className="panel">
@@ -1270,7 +1366,7 @@ function Leads({
           <Search size={17} />
           <input
             aria-label="Search leads"
-            placeholder="Search people or companies…"
+            placeholder="Search names, companies, emails or tags…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -1301,6 +1397,23 @@ function Leads({
             ))}
             <option value="opted_out">Opted out</option>
           </select>
+          <select aria-label="Filter by email availability" value={emailFilter} onChange={e => setEmailFilter(e.target.value)}>
+            <option value="all">All emails</option>
+            <option value="present">Has email</option>
+            <option value="missing">Missing email</option>
+          </select>
+          <select aria-label="Filter by tag" value={activeTag} onChange={e => setTagFilter(e.target.value)}>
+            <option value="">All tags</option>
+            {tags.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+          {operate && <CsvDownload label="Export leads" name="leads" count={leads.length} rows={() => [
+            ["Name", "Title", "Company", "Profile URL", "Email", "Website", "Relationship", "Opted out", "Outreach approval", "Tags", "Source", "Account", "Notes"],
+            ...leads.map(l => [
+              l.name, l.title, l.company, l.profileUrl, l.email ?? "", l.website ?? "", relationshipLabel[l.relationship],
+              l.optedOut ? "Yes" : "No", l.outreachApproval ?? "pending", (l.tags ?? []).join(", "),
+              sourceNames.get(l.sourceId) ?? "", accountNames.get(l.accountId) ?? "", l.notes,
+            ]),
+          ]} />}
         </div>
       </div>
       {leads.length ? (
@@ -1348,6 +1461,7 @@ function Leads({
                     <span className="table-secondary">
                       {l.title || "No role supplied"}
                     </span>
+                    {!!l.tags?.length && <span className="table-secondary">{l.tags.join(" · ")}</span>}
                   </td>
                   <td>
                     <select
@@ -1701,6 +1815,7 @@ function Review({
 }
 
 function ActivityPage({ s }: { s: State }) {
+  const operate = usePermission("operate");
   const [tab, setTab] = useState("events");
   const [filter, setFilter] = useState("all");
   const [jobs, setJobs] = useState<(Job & { waiting: string })[]>([]);
@@ -1735,7 +1850,7 @@ function ActivityPage({ s }: { s: State }) {
             Job queue <span>{s.jobs.length}</span>
           </button>
         </div>
-        {tab === "events" && (
+        {tab === "events" && <>
           <select
             aria-label="Activity filter"
             value={filter}
@@ -1747,7 +1862,11 @@ function ActivityPage({ s }: { s: State }) {
             <option value="error">Errors</option>
             <option value="campaign">Campaign changes</option>
           </select>
-        )}
+          {operate && <CsvDownload label="Export activity" name="activity" count={events.length} rows={() => [
+            ["Time (UTC)", "Kind", "Title", "Detail", "Simulated", "Campaign ID", "Lead ID"],
+            ...events.map(a => [a.at, a.kind, a.title, a.detail, a.simulated ? "Yes" : "No", a.campaignId ?? "", a.leadId ?? ""]),
+          ]} />}
+        </>}
       </div>
       <section className="panel">
         {tab === "events" ? (
@@ -1847,16 +1966,22 @@ function Settings({
   busy,
   action,
   addAccount,
+  findProspects,
 }: {
   workspace: Workspace;
   busy: boolean;
   action: Action;
   addAccount: () => void;
+  findProspects: () => void;
 }) {
   const manage = usePermission("manage");
   return (
     <>
       <Personalization/>
+      {manage && !h.hosted && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && <>
+        <FeatureSwitch feature="agent" />
+        <FeatureSwitch feature="public-search" searchSetup={{ owner: workspaceAuth?.user?.id || "local-owner", action, trySearch: findProspects }} />
+      </>}
       {manage && <NetworkAccess/>}
       {manage && <WorkspaceSetup workspace={{state:s,health:h,auth:workspaceAuth}} action={action} busy={busy}/>}
       <LinkedInSettings workspace={{state:s,health:h,auth:workspaceAuth}} action={action} busy={busy}/>
@@ -1980,7 +2105,7 @@ function Settings({
                   <strong>{a.name}</strong>
                   <span>{a.dailyBudget} outbound actions/day</span>
                   <Badge tone={a.status === "demo" ? "neutral" : "orange"}>
-                    {a.linkedin ? (a.linkedin.status === "connected" && Date.parse(a.linkedin.expiresAt) > Date.now() ? "Identity connected · outreach unavailable" : "Reconnect in LinkedIn accounts") : a.status === "demo"
+                    {a.linkedin ? (a.linkedin.status === "connected" && Date.parse(a.linkedin.expiresAt) > Date.now() ? "Identity connected" : "Reconnect in LinkedIn accounts") : a.status === "demo"
                       ? "Demo account"
                       : "Session not connected"}
                   </Badge>
@@ -2007,45 +2132,110 @@ function Settings({
   );
 }
 
+function IcpForm({ profile, close, busy, action }: {
+  profile?: IcpProfile;
+  close: () => void;
+  busy: boolean;
+  action: Action;
+}) {
+  const [data, setData] = useState({
+    name: profile?.name ?? "", icp: profile?.icp ?? "",
+    company: profile?.company ?? "", selling: profile?.selling ?? "",
+  });
+  return <Modal title={profile ? "Edit ideal customer profile" : "New ideal customer profile"}
+    subtitle="Campaigns copy these details when you apply the profile. Saved campaigns keep their own settings." close={close}>
+    <form onSubmit={async event => {
+      event.preventDefault();
+      const ok = await action(() => api(profile ? `/icp-profiles/${profile.id}` : "/icp-profiles",
+        profile ? "PUT" : "POST", data), "Ideal customer profile saved.");
+      if (ok) close();
+    }}>
+      <fieldset className="form-body" disabled={busy}>
+        <label className="field"><span>Profile name</span>
+          <input required minLength={2} maxLength={100} placeholder="e.g. SaaS founders" value={data.name}
+            onChange={event => setData({ ...data, name: event.target.value })} />
+        </label>
+        <label className="field"><span>Ideal customer profile</span>
+          <textarea required minLength={5} maxLength={2000} rows={4} placeholder="Roles, industries, company size, location and buying signals"
+            value={data.icp} onChange={event => setData({ ...data, icp: event.target.value })} />
+        </label>
+        <label className="field"><span>Company <small>optional</small></span>
+          <textarea maxLength={2000} rows={2} value={data.company}
+            onChange={event => setData({ ...data, company: event.target.value })} />
+        </label>
+        <label className="field"><span>Offer <small>optional</small></span>
+          <textarea maxLength={2000} rows={2} value={data.selling}
+            onChange={event => setData({ ...data, selling: event.target.value })} />
+        </label>
+      </fieldset>
+      <div className="modal-footer">
+        <button type="button" className="button" onClick={close}>Cancel</button>
+        <button type="submit" className="button primary" disabled={busy}>
+          {busy ? <Loader2 className="spin" size={16} /> : <Check size={16} />} Save profile
+        </button>
+      </div>
+    </form>
+  </Modal>;
+}
+
 function CampaignForm({
   s,
+  browserProfile,
+  ownerId,
   campaign,
+  copyFrom,
   close,
   busy,
   action,
 }: {
   s: State;
+  browserProfile: boolean;
+  ownerId?: string;
   campaign?: Campaign;
+  copyFrom?: Campaign;
   close: () => void;
   busy: boolean;
   action: Action;
 }) {
   const operate = usePermission("operate");
+  const settings = campaign ?? copyFrom;
+  const accounts = browserProfile
+    ? s.accounts.filter(account => !!ownerId && account.linkedin?.ownerId === ownerId)
+    : s.accounts;
   const [data, setData] = useState({
-    name: campaign?.name || "",
-    description: campaign?.description || "",
-    mode: campaign?.mode || ("balanced" as Mode),
-    accountId: campaign?.accountId || s.accounts[0]?.id || "",
-    sourceId: campaign?.sourceId || s.sources[0]?.id || "",
-    dailyLimit: campaign?.dailyLimit || 10,
-    icp: campaign?.icp || "",
-    company: campaign?.company || "",
-    selling: campaign?.selling || "",
-    pitchStyle: campaign?.pitchStyle || "conversational",
-    contextPrompt: campaign?.contextPrompt ?? defaultContextPrompt,
-    pitchStrategy: campaign?.pitchStrategy ?? defaultPitchStrategy,
-    pitchSamples: campaign?.pitchSamples ?? defaultPitchSamples,
-    scheduleMode: campaign?.scheduleMode || "scheduled",
-    startsAt: campaign?.startsAt
-      ? new Date(Date.parse(campaign.startsAt) - new Date(campaign.startsAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+    name: copyFrom ? `${copyFrom.name.slice(0, 93)} (copy)` : campaign?.name || "",
+    description: settings?.description || "",
+    mode: settings?.mode || (browserProfile ? "requests" : "balanced") as Mode,
+    accountId: settings?.accountId || accounts[0]?.id || "",
+    sourceId: settings?.sourceId ?? (browserProfile ? "" : s.sources[0]?.id ?? ""),
+    dailyLimit: settings?.dailyLimit || 10,
+    icp: settings?.icp || "",
+    icpProfileId: settings?.icpProfileId ?? "",
+    company: settings?.company || "",
+    selling: settings?.selling || "",
+    pitchStyle: settings?.pitchStyle || "conversational",
+    contextPrompt: settings?.contextPrompt ?? defaultContextPrompt,
+    pitchStrategy: settings?.pitchStrategy ?? defaultPitchStrategy,
+    pitchSamples: settings?.pitchSamples ?? defaultPitchSamples,
+    scheduleMode: settings?.scheduleMode || "scheduled",
+    startsAt: settings?.startsAt
+      ? new Date(Date.parse(settings.startsAt) - new Date(settings.startsAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
       : "",
-    startHour: campaign?.startHour ?? 9,
-    endHour: campaign?.endHour ?? 18,
-    timezone: campaign?.timezone || "Asia/Karachi",
+    startHour: settings?.startHour ?? (browserProfile ? 0 : 9),
+    endHour: settings?.endHour ?? (browserProfile ? 24 : 18),
+    timezone: settings?.timezone || "Asia/Karachi",
   });
   const update = (key: keyof typeof data, value: string | number) =>
     setData((d) => ({ ...d, [key]: value }));
   const readonly = campaign?.status === "running" || !operate;
+  const hasPitch = data.mode !== "requests";
+  function applyProfile(profileId: string) {
+    const profile = s.icpProfiles.find(item => item.id === profileId);
+    setData(current => ({
+      ...current, icpProfileId: profileId, icp: profile?.icp ?? current.icp,
+      company: profile?.company || current.company, selling: profile?.selling || current.selling,
+    }));
+  }
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = await action(
@@ -2053,9 +2243,10 @@ function CampaignForm({
         api(
           campaign ? `/campaigns/${campaign.id}` : "/campaigns",
           campaign ? "PUT" : "POST",
-          { ...data, startsAt: data.startsAt ? new Date(data.startsAt).toISOString() : "" },
+          { ...data, browserOnly: browserProfile || undefined, icpProfileId: data.icpProfileId || undefined,
+            startsAt: data.startsAt ? new Date(data.startsAt).toISOString() : "" },
         ),
-      campaign
+      browserProfile ? "Browser invitation profile saved." : campaign
         ? "Campaign updated."
         : "Campaign created. You can start it from Campaigns.",
     );
@@ -2063,8 +2254,11 @@ function CampaignForm({
   };
   return (
     <Modal
-      title={campaign ? "Campaign details" : "Make your next connection"}
-      subtitle="Choose the people, the purpose, and the pace."
+      title={browserProfile ? (campaign ? "Edit browser invitation profile" : "New browser invitation profile")
+        : copyFrom ? "Copy campaign settings" : campaign ? "Campaign details" : "New campaign"}
+      subtitle={browserProfile ? "Save an account, run window, and daily limit. Choose the list when you start a run."
+        : copyFrom ? "Review the settings for your new draft campaign. Sequences and activity stay with the original."
+        : "Choose a lead source, outreach mode, and schedule."}
       close={close}
     >
       <form onSubmit={submit}>
@@ -2072,12 +2266,12 @@ function CampaignForm({
           {readonly && (
             <div className="note">
               <Pause size={16} />
-              Pause this campaign before editing its settings.
+              {operate ? "Pause this campaign before editing its settings." : "Your role can view this campaign."}
             </div>
           )}
           <fieldset disabled={readonly || busy}>
             <label className="field">
-              <span>Campaign name</span>
+              <span>{browserProfile ? "Profile name" : "Campaign name"}</span>
               <input
                 required
                 minLength={3}
@@ -2098,7 +2292,7 @@ function CampaignForm({
                 onChange={(e) => update("description", e.target.value)}
               />
             </label>
-            <span className="field-label">Campaign mode</span>
+            {!browserProfile && <><span className="field-label">Campaign mode</span>
             <div className="mode-options">
               {(["requests", "pitching", "balanced"] as Mode[]).map((m) => (
                 <button
@@ -2131,18 +2325,18 @@ function CampaignForm({
                   </span>
                 </button>
               ))}
-            </div>
+            </div></>}
             <div className="form-row">
               <label className="field">
-                <span>Lead source</span>
+                <span>{browserProfile ? "Default lead list (optional)" : "Lead source"}</span>
                 <select
-                  required
-                  disabled={!!campaign}
+                  required={!browserProfile}
+                  disabled={!!campaign && !browserProfile}
                   value={data.sourceId}
                   onChange={(e) => update("sourceId", e.target.value)}
                 >
-                  <option value="" disabled>
-                    Select a source
+                  <option value="" disabled={!browserProfile}>
+                    {browserProfile ? "Choose at run time" : "Select a source"}
                   </option>
                   {s.sources.map((src) => (
                     <option key={src.id} value={src.id}>
@@ -2162,7 +2356,7 @@ function CampaignForm({
                   <option value="" disabled>
                     Select an account
                   </option>
-                  {s.accounts.map((a) => (
+                  {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
                     </option>
@@ -2170,18 +2364,29 @@ function CampaignForm({
                 </select>
               </label>
             </div>
-            <h3 className="form-section-title">Context</h3>
+            {!browserProfile && <>
+            <h3 className="form-section-title">Audience</h3>
+            {s.icpProfiles.length > 0 && <label className="field profile-picker">
+              <span>Use a saved ideal customer profile</span>
+              <select value={data.icpProfileId} onChange={event => applyProfile(event.target.value)}>
+                <option value="">Custom audience</option>
+                {s.icpProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+              </select>
+              <small>Applies the saved audience and any company and offer defaults. You can edit the copied details below.</small>
+            </label>}
+            <label className="field">
+              <span>Ideal customer profile (ICP) {!hasPitch && <small>optional</small>}</span>
+              <textarea required={hasPitch} minLength={hasPitch ? 5 : undefined} maxLength={2000} rows={2}
+                placeholder="Who do you want to reach? Roles, industry, company stage…"
+                value={data.icp} onChange={(e) => update("icp", e.target.value)} />
+            </label>
+            {hasPitch && <div className="campaign-pitch-fields feature-reveal">
+            <h3 className="form-section-title">Pitch context</h3>
             <label className="field">
               <span>Company</span>
               <textarea required maxLength={2000} rows={2}
                 placeholder="Your company name and what it does"
                 value={data.company} onChange={(e) => update("company", e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Ideal customer profile (ICP)</span>
-              <textarea required minLength={5} maxLength={2000} rows={2}
-                placeholder="Who do you want to reach? Roles, industry, company stage…"
-                value={data.icp} onChange={(e) => update("icp", e.target.value)} />
             </label>
             <label className="field">
               <span>What we're selling</span>
@@ -2215,12 +2420,14 @@ function CampaignForm({
                 value={data.pitchSamples} onChange={(e) => update("pitchSamples", e.target.value)} />
               <small>Adapt these examples or add your own. The generator uses them as guidance and fills details only from supplied facts.</small>
             </label>
+            </div>}
+            </>}
             <h3 className="form-section-title">Schedule</h3>
             <label className="field">
-              <span>Run campaign</span>
+              <span>{browserProfile ? "Invitation run window" : "Run campaign"}</span>
               <select value={data.scheduleMode} onChange={(e) => setData((d) => ({ ...d, scheduleMode: e.target.value as Campaign["scheduleMode"], startsAt: "" }))}>
                 <option value="scheduled">Daily schedule</option>
-                <option value="continuous">From a start time until paused</option>
+                <option value="continuous">{browserProfile ? "After a start time" : "From a start time until paused"}</option>
               </select>
             </label>
             {data.scheduleMode === "continuous" && (
@@ -2228,7 +2435,9 @@ function CampaignForm({
                 <span>Start date &amp; time</span>
                 <input type="datetime-local" required value={data.startsAt}
                   onChange={(e) => update("startsAt", e.target.value)} />
-                <small>Start time in {Intl.DateTimeFormat().resolvedOptions().timeZone}. After you start the campaign, it waits until this time, then runs around the clock until paused. Daily limits still apply. Keep BREKTRA running to process jobs.</small>
+                <small>Start time in {Intl.DateTimeFormat().resolvedOptions().timeZone}. {browserProfile
+                  ? "You can manually start runs after this time. Daily limits still apply."
+                  : "After you start the campaign, it waits until this time, then runs around the clock until paused. Daily limits still apply. Keep BREKTRA running to process jobs."}</small>
               </label>
             )}
             <div className="form-row">
@@ -2280,16 +2489,15 @@ function CampaignForm({
             </div>
             )}
           </fieldset>
-          <div className="note">
+          {hasPitch && <div className="note">
             <ShieldCheck size={16} />
             <span>
               {data.mode === "balanced"
                 ? "50/50 reserves outbound counts for requests and pitches. An odd extra action goes to requests. No spillover. "
                 : ""}
-              Drafts always require review. Live LinkedIn sending is
-              unavailable.
+              Drafts always require review. LinkedIn pitch sending is unavailable.
             </span>
-          </div>
+          </div>}
         </div>
         <div className="modal-footer">
           <button type="button" className="button" onClick={close}>
@@ -2299,14 +2507,14 @@ function CampaignForm({
             <button
               className="button primary"
               type="submit"
-              disabled={busy || !s.sources.length || !s.accounts.length}
+              disabled={busy || (!browserProfile && !s.sources.length) || !accounts.length}
             >
               {busy ? (
                 <Loader2 className="spin" size={16} />
               ) : (
                 <Check size={16} />
               )}
-              {campaign ? "Save changes" : "Create campaign"}
+              {campaign ? "Save changes" : browserProfile ? "Create browser profile" : "Create campaign"}
             </button>
           )}
         </div>
@@ -2456,18 +2664,19 @@ function ImportForm({
           onSubmit={async (e) => {
             e.preventDefault();
             const ok = await action(async () => {
-              const result = await api("/sheets/import", "POST", {
+              const result = await api<{ imported: number; skipped: number; invalid: number }>("/sheets/import", "POST", {
                 spreadsheetId,
                 tab,
                 name,
                 accountId,
                 mapping,
               });
-              if (!result.imported)
+              if (!result.imported && !result.skipped)
                 throw new Error(
                   `No new leads imported: ${result.skipped} duplicates, ${result.invalid} invalid rows.`,
                 );
-            }, "Lead import completed. See Activity for imported, duplicate, and invalid row counts.");
+              return result;
+            }, ({ imported, skipped, invalid }) => `${imported} imported · ${skipped} duplicates skipped · ${invalid} invalid rows`);
             if (ok) close();
           }}
         >

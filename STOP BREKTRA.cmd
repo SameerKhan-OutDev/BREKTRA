@@ -1,6 +1,10 @@
 @echo off
-if exist "%~dp0release\BREKTRA-Windows-x64\STOP BREKTRA.cmd" (
-  call "%~dp0release\BREKTRA-Windows-x64\STOP BREKTRA.cmd"
+setlocal
+set "BREKTRA_HOME=%~dp0..\BREKTRA-app\BREKTRA"
+if not exist "%BREKTRA_HOME%\" set "BREKTRA_HOME=%~dp0release\BREKTRA-Windows-x64"
+if exist "%BREKTRA_HOME%\STOP BREKTRA.cmd" (
+  call "%BREKTRA_HOME%\STOP BREKTRA.cmd"
 ) else (
-  echo There is no portable BREKTRA instance to stop.
+  echo STOP BREKTRA is missing from "%BREKTRA_HOME%".
+  pause
 )
