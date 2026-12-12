@@ -1,6 +1,6 @@
 # Hosted workspace, Gmail and feature setup
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 25 October 2026 (Asia/Karachi). The server bundle implements a single shared workspace for teammates using separate browsers. Hosting, DNS, HTTPS, Google consent and intended-recipient tests have not been provisioned automatically. The Windows portable app runs on the host PC, supports trusted LAN browser access, and uses sample data by default.
 

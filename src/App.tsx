@@ -418,6 +418,7 @@ function WorkspaceApp({auth}:{auth:AuthStatus}) {
             <button
               key={name}
               className={`nav-item ${page === name ? "active" : ""}`}
+              data-motion={name === "Leads" ? "leads" : undefined}
               aria-current={page === name ? "page" : undefined}
               onClick={() => navigate(name)}
             >

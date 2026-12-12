@@ -1,6 +1,6 @@
 # Guided local workspace setup
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 Use **Settings → Real workspace setup** in the portable Windows app. There are no environment-file edits, terminal commands or server restarts in this flow.
 
@@ -115,3 +115,7 @@ Start BREKTRA on one PC. Portable startup enables BREKTRA_LAN=1 unless .env or t
 Run ALLOW LAN ACCESS on the host PC and approve the Windows administrator prompt to permit BREKTRA through Windows Firewall. The rule permits only the bundled executable, the current app port and ten fallback ports, and LocalSubnet peers. It supports Public WiFi profiles without changing the profile or disabling the firewall. Guest WiFi/AP isolation may still prevent device-to-device connections. Addresses can change after reconnecting WiFi.
 
 LAN mode uses HTTP and now requires a separate login for every browser. Create the initial administrator on the host PC; subsequent registrations need admin approval in Team. Roles apply to UI actions and API permissions. Team provides basic profiles and private member messages. Local registrations and access settings survive restart in encrypted authentication storage; demo messages reset. Sheets stores the lasting workspace team. Keep `.runtime` when upgrading this installation. Only use it on networks whose users you trust. Server credential/AI setup is restricted to the host PC browser. LinkedIn/Google callbacks remain loopback URLs; authorize accounts on the host PC. Use the authenticated HTTPS deployment for individual user accounts or access outside the LAN. Set BREKTRA_LAN=0 in .env and restart for PC-only access. The source/server entry point remains loopback by default unless explicitly enabled.
+
+## Private web search on Windows
+
+In Settings → Public Web Search, choose Run on this PC. Install Docker Desktop if prompted. Select Set up and test SearXNG. Complete Docker's agreement and any Windows prompts. If WSL is missing or outdated, select Install WSL or Update WSL and approve the Windows prompt. Restart Windows when required and resume the walkthrough. BREKTRA waits up to three minutes for the Linux engine, reuses existing containers and downloads missing images. After the search test, review Ollama and enable search. For custom installations add the Docker resources\bin folder to PATH and restart BREKTRA.

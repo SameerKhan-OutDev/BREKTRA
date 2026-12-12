@@ -1,6 +1,6 @@
 # BREKTRA proprietary sales system implementation plan
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 Plan version 1.6.2 · 9 November 2026 (Asia/Karachi). This is a documentation release. Feature milestones receive release numbers after validation.
 

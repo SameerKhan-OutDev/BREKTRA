@@ -1,6 +1,6 @@
 # BREKTRA
 
-Current release: **0.11.0** (browser automation preview).
+Current release: **0.12.1** (browser automation preview).
 
 **Already using BREKTRA on Windows?** Extract the new ZIP into a separate folder and double-click **UPDATE BREKTRA**. Then sign in with your existing account. Open **UPDATE GUIDE.html** beside the Windows launchers for illustrated instructions. [Windows update instructions](docs/LOCAL_SETUP.md#storage-upgrades-and-recovery)
 

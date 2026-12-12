@@ -1,6 +1,6 @@
 # Company ownership preparation
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 27 October 2026 (Asia/Karachi). First company-preparation milestone. See the [shared-company implementation plan](BREKTRA_IMPLEMENTATION_PLAN_v1.6.2.md#4-shared-company-workspace-and-sales-operations) for remaining work.
 

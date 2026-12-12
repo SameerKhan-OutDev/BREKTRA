@@ -1,8 +1,16 @@
 # Foundation status
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 The first milestone is a runnable local workspace with real integration adapters and a simulated outbound execution path.
+
+## 0.12.1 — 13 December 2026 — Interaction polish
+
+Added context-specific SVG gestures, tactile controls and subtle Obsidian Mint lighting. Motion follows the device reduced-motion preference. The existing logo and page layouts are unchanged.
+
+## 0.12.0 — 12 December 2026 — Guided Docker setup
+
+Windows search setup detects per-user, system and PATH installations, explains engine errors and can launch Docker, prepare SearXNG and test search with one confirmation. The walkthrough shows live setup stages and layer counts when available. If Docker fails to start and Windows reports missing or outdated WSL, an administrator can approve installation or update from the guide.
 
 ## 0.11.0 — 21 November 2026 — Lead Discovery
 

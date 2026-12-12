@@ -1,8 +1,96 @@
-/* Only interactive icons receive click feedback; status spinners retain their own animation. */
-:where(button, a[href], summary, [role="button"]) svg.lucide { transform-box: fill-box; transform-origin: center; }
-:where(button, a[href], summary, [role="button"]) svg.lucide :is(path, line, circle, rect) { transform-box: fill-box; transform-origin: center; }
+:root {
+  --motion-ease: cubic-bezier(.2,.72,.26,1);
+  --motion-spring: cubic-bezier(.22,1.65,.36,1);
+  --motion-edge: color-mix(in srgb, var(--theme-accent) 18%, transparent);
+  --motion-light: color-mix(in srgb, var(--theme-accent) 5%, transparent);
+  --field-depth: inset 0 1px 2px var(--theme-shadow), 0 2px 5px var(--theme-shadow);
+}
+:root[data-theme="dark"] {
+  --motion-edge: color-mix(in srgb, var(--theme-accent) 28%, transparent);
+  --motion-light: color-mix(in srgb, var(--theme-accent) 8%, transparent);
+}
+svg.lucide:not(.spin), svg.lucide:not(.spin) > * { transform-box: fill-box; transform-origin: center; }
 .team-role-guide summary > svg:last-child, .team-access summary > svg:last-child, .team-security summary > svg:last-child { transition: transform .2s ease; }
+
+/* Compound search controls own a single shadow and focus ring. */
+:root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden],[type=file]), textarea, select, .search-input, .team-search):where(:not(:disabled,[readonly])) {
+  box-shadow: var(--field-depth);
+  transition: border-color .18s, box-shadow .2s var(--motion-ease);
+}
+:root :is(input, textarea, select, .search-input, .team-search):where(:not(:disabled,[readonly],[type=checkbox],[type=radio],[type=range],[type=color])):focus-within {
+  border-color: var(--theme-accent);
+  box-shadow: var(--field-depth), 0 0 0 3px var(--theme-focus), 0 3px 14px var(--motion-light);
+}
+:root :is(.search-input, .team-search) input:not(:disabled) {
+  box-shadow: none;
+}
+:is(.search-input, .team-search):focus-within > svg { color: var(--theme-accent); }
+
+@keyframes mint-enter { from { opacity: .65; } to { opacity: 1; } }
+@keyframes mint-edge { from { box-shadow: inset 0 0 0 1px var(--motion-edge), 0 0 10px var(--motion-light); } }
+@keyframes mint-select {
+  from { box-shadow: inset 0 0 var(--theme-accent); }
+  55% { box-shadow: inset 4px 0 var(--theme-accent), inset 12px 0 18px var(--motion-light); }
+  to { box-shadow: inset 3px 0 var(--theme-accent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, a.button):not(.brand-motion) {
+    transition: scale .32s var(--motion-spring), box-shadow .19s var(--motion-ease),
+      background-color .18s, border-color .18s, color .16s, transform .16s;
+  }
+  :is(button:enabled, a.button):not(.brand-motion,[aria-disabled=true]):active {
+    scale: .986 .954;
+    transition-duration: 75ms;
+    transition-timing-function: ease-out;
+  }
+  /* Keep the original edge clickable during compression. Scale establishes
+     the containing block only for the duration of the press. */
+  :is(button:enabled, a.button):not(.brand-motion,[aria-disabled=true]):active::after {
+    content: "";
+    position: absolute;
+    inset: -2.5% -.72%;
+  }
+  :is(.button, .icon-button, .agent-neon):enabled:active {
+    box-shadow: inset 0 2px 4px var(--theme-shadow), 0 1px 2px var(--motion-light);
+  }
+  :is(.panel, .modal, .modal-backdrop, .stat-card, .opportunity-card, .profile-card):not(.feature-reveal) {
+    animation: mint-enter .21s var(--motion-ease);
+  }
+  :is(.tabs .selected, .appearance-option.selected, .conversation-item.active, button[aria-pressed=true]) { animation: mint-edge .36s ease-out; }
+  .settings-disclosure[open] > :not(summary) { animation: mint-enter .19s ease-out; }
+  .settings-disclosure > summary::after { transition: transform .22s var(--motion-ease); }
+  .settings-disclosure[open] > summary::after { transform: rotate(180deg); }
+  :is(.nav-item, .draft-list-item).active { animation: mint-select .35s var(--motion-ease); }
+  :is(.appearance-option, .stat-card, .campaign-card, .integration-card, .profile-card, .opportunity-card) {
+    transition: box-shadow .24s, border-color .22s, background-color .2s;
+  }
+}
+@media (hover: hover) {
+  :is(.button, .icon-button, .workspace-switch):enabled:hover:not(:active), a.button:hover {
+    box-shadow: 0 2px 6px var(--theme-shadow), 0 0 0 1px var(--motion-edge), 0 3px 13px var(--motion-light);
+  }
+  :is(.stat-card, .campaign-card, .integration-card, .profile-card, .appearance-option, .opportunity-card):is(:hover,:focus-within) {
+    box-shadow: 0 0 0 1px var(--motion-edge), 0 5px 18px var(--theme-shadow), 0 0 18px var(--motion-light);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.stat-card, .campaign-card, .integration-card, .profile-card, .appearance-option, .opportunity-card) {
+    position: relative;
+  }
+  :is(.stat-card, .campaign-card, .integration-card, .profile-card, .appearance-option, .opportunity-card)::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(145px circle at var(--light-x) var(--light-y), var(--motion-light), transparent);
+    opacity: 0;
+    transition: opacity .24s var(--motion-ease);
+  }
+  [data-lit]:hover::after { opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
-  :where(button, a[href], summary, [role="button"]) svg.lucide,
-  :where(button, a[href], summary, [role="button"]) svg.lucide * { transition: none !important; }
+  :is(button, a.button, input, select, textarea, .search-input, .team-search, svg.lucide, svg.lucide *):not(.brand-motion) {
+    transition: none !important;
+  }
 }

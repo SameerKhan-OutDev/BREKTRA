@@ -144,11 +144,10 @@
 .agent-button-content { display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: relative; }
 .agent-neon:focus-visible { outline: 2px solid #638aff; outline-offset: 3px; }
 @media (hover: hover) {
-  .agent-neon:enabled:hover::before, .agent-neon:enabled:hover .agent-halo { animation: agent-orbit 1.8s linear infinite; }
+  .agent-neon:enabled:hover::before, .agent-neon:enabled:hover .agent-halo { animation: agent-orbit 1.2s ease-out; }
   .agent-neon:enabled:hover .agent-halo { opacity: .52; }
 }
 @keyframes agent-orbit { to { --agent-orbit: 360deg; } }
-.agent-neon:enabled:active { transform: scale(.975); }
 .agent-neon:disabled { opacity: .54; cursor: default; }
 
 @media (max-width: 560px) {

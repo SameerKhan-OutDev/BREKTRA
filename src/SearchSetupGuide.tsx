@@ -9,13 +9,22 @@ const route = "/setup/public-search";
 const steps = ["Choose setup", "Connect search", "Prepare local AI", "Ready"] as const;
 const illustrations = [Globe2, Link2, Sparkles, Check];
 const captions = ["Private web search", "Verify search results", "Check evidence locally", "Ready to find prospects"];
-type DockerStatus = "missing" | "stopped" | "windows-containers" | "ready" | "unsupported";
-type Options = { editable: boolean; docker: DockerStatus };
-const dockerDetails: Record<DockerStatus, string> = {
-  missing: "Install Docker Desktop, finish its Windows setup, then check again here.",
-  stopped: "Open Docker Desktop and wait for its engine to start.",
-  "windows-containers": "Switch Docker Desktop to Linux containers, then check again.",
-  ready: "Docker is ready. BREKTRA can download the official SearXNG image and start a private container for this installation.",
+type Options = { editable: boolean; docker: keyof typeof dockerDetails };
+const dockerDetails = {
+  missing: "Docker CLI not found on the BREKTRA host. Install Docker Desktop for Windows here, choose Linux containers and restart Windows if requested. For a custom install, add its resources\\bin folder to PATH and restart BREKTRA.",
+  incomplete: "Docker Desktop was found but docker.exe is missing. Finish or repair the installation, then restart BREKTRA.",
+  stopped: "Docker is installed. Its engine is offline or starting. Continue to open Docker Desktop and wait automatically.",
+  manual: "Docker CLI found, but the engine is offline and BREKTRA cannot locate Docker Desktop. Open it from Start or install Docker Desktop.",
+  timeout: "Docker took too long to respond. Let startup finish. If it stays here, restart Docker Desktop from Troubleshoot.",
+  denied: "Windows denied Docker access. Run Docker Desktop and BREKTRA as the same Windows user. Ask your administrator to check Docker permissions, then sign out and back in.",
+  "wsl-missing": "Windows reports that WSL is missing. Docker’s WSL engine needs it. Approve the Windows administrator prompt to run wsl --install --no-distribution, then restart Windows and reopen Docker Desktop.",
+  "wsl-old": "Docker’s WSL engine requires WSL 2.1.5 or later. Approve the Windows prompt to run wsl --update, then restart Docker Desktop.",
+  "wsl-unavailable": "Windows cannot find wsl.exe. Check Windows Update and enable Windows Subsystem for Linux in Windows Features if using Docker’s WSL engine.",
+  wsl: "Docker reported a Windows Subsystem for Linux error. Run wsl --status in PowerShell. If missing, run wsl --install --no-distribution as administrator. Run wsl --update, restart Windows and reopen Docker Desktop.",
+  virtualization: "Docker reported a virtualization problem. Enable CPU virtualization in BIOS/UEFI and Virtual Machine Platform in Windows Features, then restart Windows.",
+  unavailable: "Docker did not return its engine type. Open Docker Desktop, finish first-run setup and check its startup error. Use Troubleshoot to restart Docker.",
+  "windows-containers": "Right-click the Docker whale in the Windows system tray and select Switch to Linux containers. Wait for the engine to restart.",
+  ready: "Docker is running Linux containers. Continue to install or reuse private search.",
   unsupported: "Automatic container setup is available on Windows with Docker Desktop. You can still connect an existing instance.",
 };
 
@@ -30,6 +39,7 @@ export function SearchSetupGuide({ owner, refresh, trySearch }: {
   const [step, setStep] = useState(0);
   const [path, setPath] = useState<"existing" | "local">("existing");
   const [options, setOptions] = useState<Options>();
+  const [windowsDone, setWindowsDone] = useState(false);
   const [url, setUrl] = useState("");
   const [checked, setChecked] = useState<{ results: number; at: number }>();
   const [setup, setSetup] = useState<SetupStatus>();
@@ -64,6 +74,54 @@ export function SearchSetupGuide({ owner, refresh, trySearch }: {
     setOptions(next);
     if (!next.editable) setStep(0);
   }
+  useEffect(() => {
+    if (!open || step !== 1 || path !== "local" || working || options?.docker === "unsupported") return;
+    let active = true;
+    let timer: number;
+    async function poll() {
+      try {
+        const next = await api<Options>(route + "/options");
+        if (active && !currentTask.current) setOptions(next);
+      } catch { /* Manual check exposes request errors. */ }
+      if (active) timer = window.setTimeout(poll, 4000);
+    }
+    timer = window.setTimeout(poll, 3000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [open, step, path, working, options?.docker]);
+
+  async function installSearch() {
+    if (options?.docker === "stopped") {
+      await api(route + "/docker/open", "POST");
+      const deadline = Date.now() + 180000;
+      while (true) {
+        await new Promise(resolve => window.setTimeout(resolve, 3000));
+        const next = await api<Options>(route + "/options");
+        setOptions(next);
+        if (next.docker === "ready") break;
+        if (!["stopped", "timeout", "unavailable"].includes(next.docker)) return;
+        if (Date.now() >= deadline) throw new Error("Docker is still starting. Check its window for prompts or errors, then retry.");
+      }
+    }
+    setWorking("Preparing SearXNG…");
+    let active = true;
+    let timer: number;
+    async function track() {
+      try {
+        const { stage } = await api<{ stage: string }>(route + "/docker/progress");
+        if (active && stage) setWorking(stage + "…");
+      } catch { /* Keep waiting for the authoritative start response. */ }
+      if (active) timer = window.setTimeout(track, 1000);
+    }
+    timer = window.setTimeout(track, 400);
+    try {
+      const started = await api<{ url: string }>(route + "/docker/start", "POST", { confirmed: true });
+      active = false;
+      setWorking("Testing live search results…");
+      setUrl(started.url);
+      await check(started.url);
+      go(2);
+    } finally { active = false; window.clearTimeout(timer); }
+  }
   async function check(address: string) {
     const verified = await api<{ url: string; results: number }>(`${route}/check`, "POST", { url: address });
     setUrl(verified.url);
@@ -71,6 +129,7 @@ export function SearchSetupGuide({ owner, refresh, trySearch }: {
     return verified.url;
   }
   function start() {
+    if (currentTask.current) { setOpen(true); return; }
     if (step === 3) setStep(0);
     else if (!step && (progress === "existing" || progress === "local")) {
       setPath(progress);
@@ -183,19 +242,19 @@ export function SearchSetupGuide({ owner, refresh, trySearch }: {
           {step === 1 && path === "local" && <>
             <p>{options ? dockerDetails[options.docker] : "Checking Docker Desktop on the BREKTRA host."}</p>
             <div className="feature-actions">
-              {options?.docker === "missing" && <a className="button primary" href="https://docs.docker.com/desktop/setup/install/windows-install/" target="_blank" rel="noreferrer">Install Docker Desktop <ExternalLink size={14} /></a>}
-              {options?.docker === "stopped" && <button className="button primary" disabled={!!working} onClick={() => void task("Opening Docker Desktop…", async () => {
-                await api(`${route}/docker/open`, "POST"); await checkOptions();
-              })}><Play size={14} /> Open Docker Desktop</button>}
-              {options?.docker === "ready" && <button className="button primary" disabled={!!working} onClick={() => void task("Starting private SearXNG and testing results…", async () => {
-                const started = await api<{ url: string }>(`${route}/docker/start`, "POST", { confirmed: true });
-                setUrl(started.url);
-                await check(started.url);
-                go(2);
-              })}><Play size={14} /> Start and test SearXNG</button>}
+              {options && ["wsl-missing", "wsl-old"].includes(options.docker) && !windowsDone &&
+                <button className="button primary" disabled={!!working} onClick={() => void task("Waiting for Windows approval and WSL setup…", async () => {
+                  await api(route + "/docker/wsl", "POST", { confirmed: true, issue: options.docker });
+                  setWindowsDone(true);
+                  await checkOptions();
+                })}>{options.docker === "wsl-missing" ? "Install WSL" : "Update WSL"}</button>}
+              {windowsDone && options?.docker !== "ready" && <p role="status">Windows setup finished. Restart Windows, then reopen Docker Desktop and resume this walkthrough.</p>}
+              {options && ["missing", "manual", "incomplete"].includes(options.docker) && <a className="button primary" href="https://docs.docker.com/desktop/setup/install/windows-install/" target="_blank" rel="noreferrer">Install Docker Desktop <ExternalLink size={14} /></a>}
+              {options && ["ready", "stopped"].includes(options.docker) && <button className="button primary" disabled={!!working}
+                onClick={() => void task("Waiting for Docker Desktop…", installSearch)}><Play size={14} /> Set up and test SearXNG</button>}
               <button className="button" disabled={!!working} onClick={() => void task("Checking Docker…", checkOptions)}><RefreshCw size={14} /> Check Docker</button>
             </div>
-            <p className="feature-help">The container binds to this PC only. Docker may download the image the first time.</p>
+            <p className="feature-help">{options?.docker !== "unsupported" && <>BREKTRA checks automatically. On first launch, review Docker’s agreement and finish any prompts. Setup downloads the official SearXNG image if needed, starts a container accessible only on this PC and tests search. Closing this window leaves active setup running.</>}</p>
           </>}
           {step === 1 && path === "existing" && <>
             <p>Enter the base address of your private SearXNG service. BREKTRA runs the test from the host PC.</p>
@@ -253,7 +312,7 @@ export function SearchSetupGuide({ owner, refresh, trySearch }: {
         </div>
       </div>
       <footer className="li-guide-footer">
-        <button className="button li-guide-skip" onClick={pause}>{step === 3 ? "Close" : "Pause walkthrough"}</button>
+        <button className="button li-guide-skip" onClick={pause}>{step === 3 || working ? "Close" : "Pause walkthrough"}</button>
         <div className="feature-actions">
           {step > 0 && step < 3 && <button className="button" disabled={!!working} onClick={() => go(step - 1)}><ArrowLeft size={14} /> Back</button>}
           {step === 2 && <button className="button primary" disabled={!ready || !!working} onClick={enable}>Enable Public Web Search <ArrowRight size={14} /></button>}

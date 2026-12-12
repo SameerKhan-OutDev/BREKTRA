@@ -1,6 +1,6 @@
 # ABOUT BREKTRA
 
-Current release: **0.11.0** (browser automation preview).
+Current release: **0.12.1** (browser automation preview).
 
 Windows updates use **UPDATE BREKTRA** from the newly extracted ZIP. The updater uses the existing installation and opens the same workspace for sign-in.
 

@@ -1,6 +1,6 @@
 # Workspace storage, upgrades and recovery
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 Reusable audience records live in the `IdealCustomerProfiles` control tab. A campaign saves its own copy of the chosen audience and pitch context. Editing the profile leaves previously saved campaign settings intact. Browser invitation profiles use typed records in `Campaigns` so the existing invitation ledger and shared account budgets apply.
 

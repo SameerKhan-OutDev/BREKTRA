@@ -1,12 +1,12 @@
 # BREKTRA working notes
 
-Current release: **0.11.0** (browser automation preview). See [version history](../CHANGELOG.md).
+Current release: **0.12.1** (browser automation preview). See [version history](../CHANGELOG.md).
 
 Updated 21 November 2026 (Asia/Karachi).
 
 ## Version and patch numbering — standing requirement
 
-Current version: **0.11.0**. Use `MAJOR.UPDATE.PATCH`; `package.json` is the single source for the app version. Major 0 identifies the pre-release product, not a completed live LinkedIn backend.
+Current version: **0.12.1**. Use `MAJOR.UPDATE.PATCH`; `package.json` is the single source for the app version. Major 0 identifies the pre-release product, not a completed live LinkedIn backend.
 
 - Increment UPDATE for a release that adds working features or substantial functionality; reset PATCH to 0. Increment PATCH for fixes, small refinements, packaging changes, or documentation-only releases without new functionality. Increment MAJOR for a breaking release or a deliberately validated stable milestone; reset UPDATE and PATCH to 0.
 - Choose the number according to what was actually completed. Plans, mock tests, or unverified integrations must never be presented as delivered live functionality. Do not bump separately for each file, test rerun, or rebuild of the same release.
